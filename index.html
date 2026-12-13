@@ -57,6 +57,8 @@ aside{border-right:1.5px solid var(--ink);display:flex;flex-direction:column;bac
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .chip{min-height:34px;padding:0 12px;border:1px solid var(--line);background:none;cursor:pointer;font-size:14px;border-radius:17px}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips.sub{margin-top:-2px;padding-left:10px;border-left:2px solid var(--acc)}
+.chips.sub .chip{min-height:32px;font-size:13px}
 .count{font-size:13px;color:var(--mute);margin:14px 0 6px}
 
 .card{all:unset;display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;width:100%;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
@@ -219,8 +221,29 @@ const SEED=[
  {id:'fallingwater',name:'낙수장',en:'Fallingwater',arch:'프랭크 로이드 라이트',year:1937,type:'주거',region:'북미',city:'미국 펜실베이니아',lat:39.9060,lon:-79.4680,look:['폭포 위로 뻗어 나온 캔틸레버 테라스','바위를 그대로 살린 거실 바닥'],tip:'내부 관람은 예약제 투어로만 가능해요.'},
  {id:'sydney',name:'시드니 오페라 하우스',en:'Sydney Opera House',arch:'예른 웃손',year:1973,type:'공연',region:'오세아니아',city:'호주 시드니',lat:-33.8568,lon:151.2153,look:['구(球)에서 잘라낸 조각으로 만든 셸 지붕','기단(포디엄)과 지붕의 대비'],tip:''}
 ];
-const TYPES=['미술관','종교','주거','공공','전시','업무','숙박','연구','공연','기타'];
-const REGIONS={전체:[-150,-45,165,66],한국:[124.3,33,130.5,38.8],일본:[129,30.5,146,44],유럽:[-10,36,25,60],북미:[-125,24,-66,50],오세아니아:[110,-45,180,-10]};
+const TYPES=['미술관','종교','주거','공공','전시','업무','숙박','연구','기타'];
+const typeOf=p=>TYPES.includes(p.type)?p.type:'기타';
+/* 유럽 나라: 한국어 이름 → 다른 표기 · 지도 데이터 이름 */
+const EU={프랑스:['france'],독일:['germany','deutschland'],스위스:['switzerland','schweiz','suisse','svizzera'],오스트리아:['austria','österreich'],이탈리아:['italy','italia'],스페인:['spain','españa'],포르투갈:['portugal'],영국:['united kingdom','england','scotland'],아일랜드:['ireland'],네덜란드:['netherlands','nederland'],벨기에:['belgium','belgië','belgique'],덴마크:['denmark','danmark'],스웨덴:['sweden','sverige'],노르웨이:['norway','norge'],핀란드:['finland','suomi'],아이슬란드:['iceland'],체코:['czechia','czech republic','česko'],폴란드:['poland','polska'],헝가리:['hungary'],그리스:['greece'],리히텐슈타인:['liechtenstein'],룩셈부르크:['luxembourg'],슬로베니아:['slovenia'],크로아티아:['croatia'],에스토니아:['estonia'],라트비아:['latvia'],리투아니아:['lithuania'],슬로바키아:['slovakia'],루마니아:['romania'],불가리아:['bulgaria'],세르비아:['serbia'],모나코:['monaco'],몰타:['malta'],바티칸:['vatican']};
+const POLY={'United Kingdom':'영국','Czechia':'체코','Vatican':'바티칸'};
+function textCountry(str){
+ const t=String(str||'').toLowerCase();let best='',bi=-1;
+ for(const [ko,al] of Object.entries(EU))for(const a of [ko,...al]){const i=t.lastIndexOf(a.toLowerCase());if(i>bi){bi=i;best=ko}}
+ return best;
+}
+let EUF=null,euLoading=false;const cCache={};
+function countryOf(p){
+ if(p.country)return p.country;
+ const t=textCountry(p.city)||textCountry(p.name);if(t)return t;
+ if(cCache[p.id]!==undefined)return cCache[p.id];
+ if(EUF){const f=EUF.find(f=>d3.geoContains(f,[+p.lon,+p.lat]));return cCache[p.id]=f?(POLY[f.properties.name]||Object.keys(EU).find(k=>EU[k].includes(f.properties.name.toLowerCase()))||''):''}
+ loadEU();return '';
+}
+function loadEU(){
+ if(EUF||euLoading||!window.topojson)return;euLoading=true;
+ fetch('countries-50m.json').then(r=>r.json()).then(t=>{const names=new Set(Object.values(EU).flat());EUF=topojson.feature(t,t.objects.countries).features.filter(f=>names.has(f.properties.name.toLowerCase())||POLY[f.properties.name]);refresh()}).catch(()=>{});
+}
+const REGIONS={전체:[-150,-45,165,66],한국:[124.3,33,130.5,38.8],일본:[129,30.5,146,44],유럽:[-25,34,42,71],북미:[-125,24,-66,50],오세아니아:[110,-45,180,-10]};
 
 /* ---------- 무료 저장소(Supabase) 설정: GitHub 주소에서 쓸 때 여기에 두 값을 넣으면 됨 ---------- */
 const SUPA={url:'https://knupavdffkifzuqssank.supabase.co',key:'sb_publishable_ht8Efzar2pcfkCgtfdK9Ug_92tbu5KJ'};
@@ -269,7 +292,7 @@ function parseG(u){
 const ICON={미술관:'<path d="M4 20h16M6 20V9h12v11M3 9l9-5 9 5"/>',종교:'<path d="M12 3v18M7 8h10M5 21h14"/>',주거:'<path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/>',공공:'<path d="M3 20h18M5 20V8h14v12M9 12h6"/>',전시:'<path d="M3 18h18M6 18V9M18 18V9M4 9h16"/>',업무:'<path d="M6 21V3h12v18M9 7h2M13 7h2M9 11h2M13 11h2"/>',숙박:'<path d="M3 18V8M3 14h18v4M7 12h4"/>',연구:'<path d="M4 20h16M7 20V6h4v14M13 20V9h4v11"/>',공연:'<path d="M3 18c3-10 6-12 9-12s6 2 9 12z"/>',기타:'<rect x="5" y="5" width="14" height="14"/>'};
 
 /* ---------- 화면 상태 ---------- */
-let view='list',sel=null,q='',ft='',fr='',picking=null,draft={rate:0},busy=false,pend=false;
+let view='list',sel=null,q='',ft='',fr='',fc='',picking=null,draft={rate:0},busy=false,pend=false;
 const side=document.getElementById('side');
 const toastEl=document.getElementById('toast');let tt;
 function toast(m){toastEl.textContent=m;toastEl.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toastEl.classList.remove('on'),3200)}
@@ -277,9 +300,9 @@ const writable=()=>mode==='live'&&canWrite!==false;
 
 function filtered(){
  const s=q.trim().toLowerCase();
- return all().filter(p=>(!ft||p.type===ft)&&(!fr||p.region===fr)&&(!s||[p.name,p.en,p.arch,p.city].join(' ').toLowerCase().includes(s)));
+ return all().filter(p=>(!ft||typeOf(p)===ft)&&(!fr||p.region===fr)&&(!fc||(countryOf(p)||'기타 유럽')===fc)&&(!s||[p.name,p.en,p.arch,p.city].join(' ').toLowerCase().includes(s)));
 }
-function thumb(p){const ph=photos(p.id)[0];return `<div class="thumb">${ph?`<img src="${src(ph.asset)}" alt="" loading="lazy">`:`<svg viewBox="0 0 24 24">${ICON[p.type]||ICON.기타}</svg>`}</div>`}
+function thumb(p){const ph=photos(p.id)[0];return `<div class="thumb">${ph?`<img src="${src(ph.asset)}" alt="" loading="lazy">`:`<svg viewBox="0 0 24 24">${ICON[typeOf(p)]||ICON.기타}</svg>`}</div>`}
 function starTxt(id){const r=revs(id);return r.length?`<span class="stars">★ ${avg(id).toFixed(1)}</span> · 후기 ${r.length}`:'후기 없음'}
 function status(){
  if(mode==='loading')return '함께 쓰는 지도를 불러오는 중…';
@@ -296,6 +319,7 @@ function renderList(){
  <input class="search" id="q" type="search" placeholder="건축물, 건축가, 도시 검색" value="${esc(q)}" aria-label="검색">
  <div class="chips" aria-label="유형">${['',...TYPES].map(t=>`<button type="button" class="chip${ft===t?' on':''}" data-ft="${t}">${t||'전체 유형'}</button>`).join('')}</div>
  <div class="chips" aria-label="지역">${['',...Object.keys(REGIONS).slice(1)].map(r=>`<button type="button" class="chip${fr===r?' on':''}" data-fr="${r}">${r||'전체 지역'}</button>`).join('')}</div>
+ ${fr==='유럽'?(()=>{const cnt={};all().filter(p=>p.region==='유럽'&&(!ft||typeOf(p)===ft)).forEach(p=>{const c=countryOf(p)||'기타 유럽';cnt[c]=(cnt[c]||0)+1});const ks=Object.keys(cnt).sort((a,b)=>(a==='기타 유럽')-(b==='기타 유럽')||cnt[b]-cnt[a]);return `<div class="chips sub" aria-label="나라">${['',...ks].map(c=>`<button type="button" class="chip${fc===c?' on':''}" data-fc="${c}">${c?`${esc(c)} ${cnt[c]}`:'유럽 전체'}</button>`).join('')}</div>`})():''}
  <div class="count">${L.length}곳</div>
  ${L.map(p=>`<button type="button" class="card" data-id="${esc(p.id)}">${thumb(p)}<div><h3>${esc(p.name)}</h3><p>${esc(p.arch)} · ${esc(p.year||'')} · ${esc(p.city)}</p><p>${starTxt(p.id)}${mine(p)?' · <span class="tag">내가 추가</span>':''}</p></div></button>`).join('')||`<div class="empty">${mode==='loading'?'불러오는 중…':'조건에 맞는 건축물이 없어요.'}</div>`}`;
  const qi=document.getElementById('q');
@@ -310,7 +334,7 @@ function renderDetail(){
  <button type="button" class="back" id="back">← 목록으로</button>
  <h2>${esc(p.name)}</h2>
  <div class="note">${esc(p.en||'')}</div>
- <dl><dt>건축가</dt><dd>${esc(p.arch)}</dd><dt>준공</dt><dd>${esc(p.year||'모름')}</dd><dt>유형</dt><dd>${esc(p.type)}</dd><dt>위치</dt><dd>${esc(p.city||"—")}</dd><dt>평점</dt><dd>${starTxt(p.id)}</dd>${p.by?`<dt>올린 사람</dt><dd>${esc(who(p.by,p.byName))}</dd>`:''}</dl>
+ <dl><dt>건축가</dt><dd>${esc(p.arch)}</dd><dt>준공</dt><dd>${esc(p.year||'모름')}</dd><dt>유형</dt><dd>${esc(typeOf(p))}</dd><dt>위치</dt><dd>${esc(p.city||"—")}${(()=>{const c=p.region==='유럽'?countryOf(p):'';return c&&!String(p.city||'').includes(c)?' · '+esc(c):''})()}</dd><dt>평점</dt><dd>${starTxt(p.id)}</dd>${p.by?`<dt>올린 사람</dt><dd>${esc(who(p.by,p.byName))}</dd>`:''}</dl>
  <div class="acts">
   <a class="btn sm" href="${gSearch(p)}" target="_blank" rel="noopener">구글 지도에서 보기 ↗</a>
   <a class="btn sm" href="${gDir(p)}" target="_blank" rel="noopener">길찾기 ↗</a>
@@ -408,8 +432,8 @@ async function bulkFind(){
   const q=r.name||(r.url.match(/\/maps\/(?:place|search)\/([^/@?]+)/)||[])[1]&&decodeURIComponent(r.url.match(/\/maps\/(?:place|search)\/([^/@?]+)/)[1].replace(/\+/g,' '));
   if(!r.name&&q)r.name=q;
   if(r.lat==null&&q&&Place){
-   try{const {places}=await Place.searchByText({textQuery:q,fields:['displayName','location','formattedAddress','types'],maxResultCount:1,language:'ko'});
-    const p=places&&places[0];if(p&&p.location){r.lat=p.location.lat();r.lon=p.location.lng();r.addr=p.formattedAddress||'';if(!r.name)r.name=p.displayName||'';r.city=/^(locality|country|administrative_area_level_\d|postal_town|political)$/.test((p.types||[])[0]||'')||(p.types||[]).includes('locality')}}
+   try{const {places}=await Place.searchByText({textQuery:q,fields:['displayName','location','formattedAddress','types','addressComponents'],maxResultCount:1,language:'ko'});
+    const p=places&&places[0];if(p&&p.location){r.lat=p.location.lat();r.lon=p.location.lng();r.addr=p.formattedAddress||'';r.country=((p.addressComponents||[]).find(c=>(c.types||[]).includes('country'))||{}).longText||'';if(!r.name)r.name=p.displayName||'';r.city=/^(locality|country|administrative_area_level_\d|postal_town|political)$/.test((p.types||[])[0]||'')||(p.types||[]).includes('locality')}}
    catch(e){r.st='err'}
    await new Promise(z=>setTimeout(z,250));
   }
@@ -427,7 +451,7 @@ async function bulkSave(){
  bulk.busy=true;renderBulk();let n=0;
  for(const r of L){
   try{
-   const p={name:r.name,en:'',arch:r.arch||'',year:'',type:r.type||'기타',region:guessRegion(r.lat,r.lon),city:(r.addr||'').slice(0,40),lat:r.lat,lon:r.lon,look:[],tip:r.note||'',by:me,byName:myName,at:Date.now()};
+   const p={name:r.name,en:'',arch:r.arch||'',year:'',type:r.type||'기타',region:guessRegion(r.lat,r.lon),country:r.country||textCountry(r.addr)||'',city:(r.addr||'').slice(0,80),lat:r.lat,lon:r.lon,look:[],tip:r.note||'',by:me,byName:myName,at:Date.now()};
    const ref=db.collection('places').doc();await ref.set(p);r.done=true;r.on=false;n++;
    if(!byId(ref.id))PL.push({...p,id:ref.id});
   }catch(e){fail(e);break}
@@ -454,9 +478,10 @@ function renderAdd(){
   <label for="aN">건축물 이름 *</label><input id="aN" required maxlength="60" value="${esc(f.name||'')}">
   <label for="aA">건축가 *</label><input id="aA" required maxlength="60" value="${esc(f.arch||'')}">
   <div class="row2"><div><label for="aY">준공 연도</label><input id="aY" inputmode="numeric" maxlength="4" value="${esc(f.year||'')}"></div>
-  <div><label for="aT">유형</label><select id="aT">${TYPES.map(t=>`<option${f.type===t?' selected':''}>${t}</option>`).join('')}</select></div></div>
+  <div><label for="aT">유형</label><select id="aT">${TYPES.map(t=>`<option${f.type&&typeOf(f)===t?' selected':''}>${t}</option>`).join('')}</select></div></div>
   <div class="row2"><div><label for="aR">지역</label><select id="aR">${Object.keys(REGIONS).slice(1).concat('기타').map(t=>`<option${f.region===t?' selected':''}>${t}</option>`).join('')}</select></div>
-  <div><label for="aC">도시</label><input id="aC" maxlength="40" placeholder="예: 일본 나오시마" value="${esc(f.city||'')}"></div></div>
+  <div><label for="aC">도시</label><input id="aC" maxlength="80" placeholder="예: 일본 나오시마" value="${esc(f.city||'')}"></div></div>
+  <label for="aK">나라 (유럽일 때 나라별 보기에 쓰여요)</label><select id="aK"><option value="">자동으로 정하기</option>${Object.keys(EU).map(k=>`<option${(f.country||(f.id&&f.region==='유럽'?countryOf(f):''))===k?' selected':''}>${k}</option>`).join('')}</select>
   <label>위치 *</label>
   <div class="pick"><button type="button" class="btn sm${f.picking?' on':''}" id="pickBtn">${f.picking?'지도를 눌러 주세요…':'지도에서 위치 찍기'}</button><span id="ll">${f.lat!=null?`${f.lat.toFixed(4)}, ${f.lon.toFixed(4)}`:'아직 선택 안 함'}</span></div>
   <label for="aL">답사 포인트 (한 줄에 하나)</label><textarea id="aL" placeholder="꼭 봐야 할 공간, 디테일, 빛">${esc(f.look||'')}</textarea>
@@ -509,7 +534,8 @@ side.addEventListener('click',async e=>{
  const t=e.target;
  const card=t.closest('.card');if(card){go('detail',card.dataset.id);focusOn(byId(sel));return}
  if(t.closest('[data-ft]')){ft=t.dataset.ft;renderList();drawPts();return}
- if(t.closest('[data-fr]')){fr=t.dataset.fr;renderList();drawPts();if(fr)flyBox(REGIONS[fr]);return}
+ if(t.closest('[data-fc]')){fc=t.closest('[data-fc]').dataset.fc;renderList();drawPts();const L=filtered();if(fc&&L.length)flyPts(L);else flyBox(REGIONS.유럽);return}
+ if(t.closest('[data-fr]')){fr=t.dataset.fr;fc='';renderList();drawPts();if(fr)flyBox(REGIONS[fr]);return}
  if(t.id==='bulkBtn'){bulk={rows:[],busy:false};go('bulk');return}
  if(t.id==='bulkGo'){bulkFind();return}
  if(t.id==='bArchGo'){const v=document.getElementById('bArch').value.trim();if(!v)return;let n=0;bulk.rows.forEach(r=>{if(r.on&&!r.done){r.arch=v;n++}});renderBulk();toast(`${n}곳에 넣었어요`);return}
@@ -538,7 +564,7 @@ side.addEventListener('click',async e=>{
 side.addEventListener('input',e=>{
  if(e.target.id!=='aG')return;
  const v=e.target.value,g=parseG(v);keepForm();
- if(g){picking.lat=g.lat;picking.lon=g.lon;if(g.name&&!picking.name){picking.name=g.name;document.getElementById('aN').value=g.name}
+ if(g){picking.lat=g.lat;picking.lon=g.lon;picking.country='';picking.region=guessRegion(picking.lat,picking.lon);if(g.name&&!picking.name){picking.name=g.name;document.getElementById('aN').value=g.name}
   document.getElementById('ll').textContent=`${g.lat.toFixed(4)}, ${g.lon.toFixed(4)} (구글 지도 링크에서 읽음)`;drawPts();focusOn(picking)}
  else if(/goo\.gl|maps\.app/.test(v)){const m='공유 버튼으로 받은 짧은 링크(maps.app.goo.gl)는 구글이 다른 사이트에서 열어 보지 못하게 막아 둬서 읽을 수 없어요. '+(GM?'위의 "이름으로 찾기"를 써 주세요.':'컴퓨터 주소창의 긴 주소나, 핀을 길게 눌러 나온 좌표를 붙여 넣어 주세요.');document.getElementById('ll').textContent=m;toast('짧은 공유 링크는 읽을 수 없어요')}
  else if(/google\.[a-z.]+\/maps|maps\.google/.test(v)){document.getElementById('ll').textContent='이 링크에는 위치 숫자가 없어요. 구글 지도에서 장소를 연 뒤 주소창의 주소를 복사해 주세요.'}
@@ -568,14 +594,14 @@ side.addEventListener('submit',async e=>{
   busy=true;btn.disabled=true;btn.textContent='올리는 중…';
   if(picking.editing){
    const id=picking.editing;
-   const ch={name:picking.name,arch:picking.arch,year:/^\d{3,4}$/.test(picking.year||'')?+picking.year:(picking.year||''),type:picking.type,region:picking.region,city:picking.city||'',lat:picking.lat,lon:picking.lon,look:(picking.look||'').split('\n').map(s=>s.trim()).filter(Boolean),tip:picking.tip||''};
+   const ch={name:picking.name,arch:picking.arch,year:/^\d{3,4}$/.test(picking.year||'')?+picking.year:(picking.year||''),type:picking.type,region:picking.region,country:picking.country||textCountry(picking.city)||'',city:picking.city||'',lat:picking.lat,lon:picking.lon,look:(picking.look||'').split('\n').map(s=>s.trim()).filter(Boolean),tip:picking.tip||''};
    try{await db.doc('places/'+id).update(ch);const o=byId(id);if(o)Object.assign(o,ch);picking=null;setPick();busy=false;go('detail',id);toast('저장했어요')}
    catch(err){busy=false;btn.disabled=false;btn.textContent='저장';fail(err)}
    return;
   }
   try{
    const ref=db.collection('places').doc();
-   const p={name:picking.name,en:'',arch:picking.arch,year:/^\d{3,4}$/.test(picking.year||'')?+picking.year:(picking.year||''),type:picking.type,region:picking.region,city:picking.city||'',lat:picking.lat,lon:picking.lon,look:(picking.look||'').split('\n').map(s=>s.trim()).filter(Boolean),tip:picking.tip||'',by:me,byName:myName,at:Date.now()};
+   const p={name:picking.name,en:'',arch:picking.arch,year:/^\d{3,4}$/.test(picking.year||'')?+picking.year:(picking.year||''),type:picking.type,region:picking.region,country:picking.country||textCountry(picking.city)||'',city:picking.city||'',lat:picking.lat,lon:picking.lon,look:(picking.look||'').split('\n').map(s=>s.trim()).filter(Boolean),tip:picking.tip||'',by:me,byName:myName,at:Date.now()};
    await ref.set(p);
    const fs=[...(document.getElementById('aP')?.files||[])];
    for(const f of fs){try{const a=await upload(f);await db.collection('photos').add({place:ref.id,asset:a,by:me,at:Date.now()})}catch(err){}}
@@ -585,7 +611,7 @@ side.addEventListener('submit',async e=>{
   }catch(err){busy=false;btn.disabled=false;btn.textContent='지도에 올리기';fail(err)}
  }
 });
-function keepForm(){const v=id=>document.getElementById(id)?.value;Object.assign(picking,{g:v('aG'),name:v('aN'),arch:v('aA'),year:v('aY'),type:v('aT'),region:v('aR'),city:v('aC'),look:v('aL'),tip:v('aTip')})}
+function keepForm(){const v=id=>document.getElementById(id)?.value;Object.assign(picking,{g:v('aG'),name:v('aN'),arch:v('aA'),year:v('aY'),type:v('aT'),region:v('aR'),city:v('aC'),look:v('aL'),tip:v('aTip')});if(document.getElementById('aK'))picking.country=v('aK')}
 
 
 /* ---------- 지도 ---------- */
@@ -634,7 +660,7 @@ function drawPts(){
 svg.on('click',e=>{
  if(!picking?.picking)return;
  const [x,y]=T.invert(d3.pointer(e));const [lon,lat]=proj.invert([x,y]);
- picking.lat=lat;picking.lon=lon;picking.picking=false;setPick();
+ picking.lat=lat;picking.lon=lon;picking.country='';picking.region=guessRegion(picking.lat,picking.lon);picking.picking=false;setPick();
  if(view==='add'){keepForm();renderAdd();if(innerWidth<=860)document.getElementById('ll').scrollIntoView({block:'center'})}drawPts();toast('위치를 찍었어요');
 });
 
@@ -696,7 +722,7 @@ function gmInit(){
  map.addListener('click',e=>{
   if(!picking?.picking||!e.latLng)return;
   if(e.placeId)e.stop();
-  picking.lat=e.latLng.lat();picking.lon=e.latLng.lng();picking.picking=false;setPick();
+  picking.lat=e.latLng.lat();picking.lon=e.latLng.lng();picking.country='';picking.region=guessRegion(picking.lat,picking.lon);picking.picking=false;setPick();
   if(view==='add'){keepForm();renderAdd();if(innerWidth<=860)document.getElementById('ll').scrollIntoView({block:'center'})}drawPts();toast('위치를 찍었어요');
  });
  flyBox(REGIONS.전체);
@@ -716,11 +742,11 @@ async function mountAc(){
    acEl.addEventListener('gmp-select',async ev=>{
     try{
      const pl=ev.placePrediction.toPlace();
-     await pl.fetchFields({fields:['displayName','location','formattedAddress']});
+     await pl.fetchFields({fields:['displayName','location','formattedAddress','addressComponents']});
      if(!picking||!pl.location)return;
      keepForm();picking.lat=pl.location.lat();picking.lon=pl.location.lng();
      if(!picking.name)picking.name=pl.displayName||'';
-     if(!picking.city&&pl.formattedAddress)picking.city=pl.formattedAddress.slice(0,40);
+     if(!picking.city&&pl.formattedAddress)picking.city=pl.formattedAddress.slice(0,80);picking.country=((pl.addressComponents||[]).find(c=>(c.types||[]).includes('country'))||{}).longText||'';picking.region=guessRegion(picking.lat,picking.lon);
      renderAdd();drawPts();focusOn(picking);toast('구글 지도에서 위치를 가져왔어요');
     }catch(e){const m=msgEl();if(m)m.textContent='장소 정보를 가져오지 못했어요. 구글 키에 Places API (New)가 켜져 있는지 확인해 주세요.'}
    });
