@@ -7,7 +7,8 @@ header{display:flex;align-items:center;gap:12px;padding:0 16px;min-height:60px;b
 .brand{display:flex;align-items:center;gap:10px;margin-right:auto;text-decoration:none}
 .brand b{font-size:22px;letter-spacing:-.02em}
 .mark{width:18px;height:18px;border:2.5px solid var(--ink);position:relative}
-.mark::after{content:"";position:absolute;inset:3px;background:var(--acc)}
+.mark{background:linear-gradient(var(--ink),var(--ink)) 50% 0/1.5px 100% no-repeat,linear-gradient(var(--ink),var(--ink)) 0 50%/100% 1.5px no-repeat}
+.mark::after{content:"";position:absolute;left:0;top:0;width:calc(50% - 1px);height:calc(50% - 1px);background:var(--acc)}
 .btn{min-height:44px;padding:0 16px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);display:inline-flex;align-items:center;font-weight:500;text-decoration:none}
 .btn:hover{background:var(--acc);border-color:var(--acc);color:#fff}
 nav.sub{display:flex;gap:4px;flex-wrap:wrap;padding:8px max(5vw,16px);border-bottom:1px solid var(--line)}

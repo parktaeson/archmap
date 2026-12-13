@@ -1,7 +1,7 @@
 {
-  "name": "답사지도 — 건축인을 위한 여행 지도",
-  "short_name": "답사지도",
-  "description": "건축인을 위한 여행 지도. 함께 채우는 건축물·사진·후기와 나만의 답사 코스.",
+  "name": "Gridmap — 건축물을 기점 삼아 떠나는 여행",
+  "short_name": "Gridmap",
+  "description": "건축물을 기점 삼아 떠나는 여행 지도. 함께 채우는 건축물·사진·후기와 나만의 답사 코스.",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",

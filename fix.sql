@@ -1,4 +1,4 @@
--- 답사지도: 복구용 (여러 번 실행해도 괜찮아요)
+-- Gridmap: 복구용 (여러 번 실행해도 괜찮아요)
 -- 1) 누구나 읽을 수 있게 하는 규칙을 다시 만듭니다. (이게 빠지면 목록이 비어 보여요)
 drop policy if exists "모두 읽기" on places;
 drop policy if exists "모두 읽기" on reviews;

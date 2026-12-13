@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>답사지도</title>
-<meta name="claude:search" content="건축을 공부하거나 건축 여행을 좋아하는 사람들이 함께 채우는 건축 여행 지도. 세계 지도 위 건축물을 건축가·유형·지역으로 골라 보고, 여럿이 건축물을 추가하고 사진과 별점 후기를 남기며, 가고 싶은 곳을 답사 코스로 묶어 구글 지도 경로로 연다. 흰 도면 같은 지도에 검은 선과 주황색 표시를 쓴 지도 앱 형태.">
+<title>Gridmap</title>
+<meta name="claude:search" content="Gridmap(그리드맵)은 건축을 공부하거나 건축 여행을 좋아하는 사람들이 함께 채우는 건축 여행 지도. 세계 지도 위 건축물을 건축가·유형·지역으로 골라 보고, 여럿이 건축물을 추가하고 사진과 별점 후기를 남기며, 가고 싶은 곳을 답사 코스로 묶어 구글 지도 경로로 연다. 흰 도면 같은 지도에 검은 선과 주황색 표시를 쓴 지도 앱 형태.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#fbfbf9">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="답사지도">
+<meta name="apple-mobile-web-app-title" content="Gridmap">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -33,7 +33,8 @@ header{display:flex;align-items:center;gap:12px;padding:0 16px;min-height:60px;b
 #auth{display:flex;align-items:center;gap:8px;font-size:14px}
 #auth b{font-weight:500;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mark{width:18px;height:18px;border:2.5px solid var(--ink);position:relative;align-self:center}
-.mark::after{content:"";position:absolute;inset:3px;background:var(--acc)}
+.mark{background:linear-gradient(var(--ink),var(--ink)) 50% 0/1.5px 100% no-repeat,linear-gradient(var(--ink),var(--ink)) 0 50%/100% 1.5px no-repeat}
+.mark::after{content:"";position:absolute;left:0;top:0;width:calc(50% - 1px);height:calc(50% - 1px);background:var(--acc)}
 .btn{text-decoration:none;min-height:44px;padding:0 16px;border:1.5px solid var(--ink);background:var(--panel);cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-weight:500}
 .btn.pri{background:var(--ink);color:var(--bg)}
 .btn.pri:hover{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -162,7 +163,7 @@ form textarea{min-height:90px;resize:vertical}
 <body>
 <header>
  <div class="mark" aria-hidden="true"></div>
- <div class="brand"><b>답사지도</b><span>건축인을 위한 여행 지도</span></div>
+ <div class="brand"><b>Gridmap</b><span>건축물을 기점 삼아 떠나는 여행</span></div>
  <span id="auth"></span>
  <button class="btn pri" id="addBtn" type="button">+ 건축물 추가</button>
 </header>

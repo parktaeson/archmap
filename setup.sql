@@ -1,4 +1,4 @@
--- 답사지도: Supabase 처음 설정 (여러 번 실행해도 괜찮아요) (SQL Editor에 통째로 붙여 넣고 Run)
+-- Gridmap: Supabase 처음 설정 (여러 번 실행해도 괜찮아요) (SQL Editor에 통째로 붙여 넣고 Run)
 -- 표 3개: 건축물(places), 후기(reviews), 사진(photos)
 create table if not exists places  (id text primary key, data jsonb not null, created_at timestamptz not null default now());
 create table if not exists reviews (id text primary key, data jsonb not null, created_at timestamptz not null default now());

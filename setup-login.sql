@@ -1,4 +1,4 @@
--- 답사지도: 구글 로그인용 추가 설정 (여러 번 실행해도 괜찮아요) (setup.sql을 실행한 뒤, SQL Editor에 통째로 붙여 넣고 Run)
+-- Gridmap: 구글 로그인용 추가 설정 (여러 번 실행해도 괜찮아요) (setup.sql을 실행한 뒤, SQL Editor에 통째로 붙여 넣고 Run)
 -- 누가 올렸는지 기록하는 칸(uid)을 더하고, "내 것만 고치고 지우기"로 규칙을 바꿉니다.
 
 alter table places  add column if not exists uid uuid default auth.uid();
