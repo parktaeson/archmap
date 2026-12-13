@@ -384,10 +384,11 @@ function renderBulk(){
   <div class="acts"><button type="button" class="btn pri" id="bulkGo">구글 지도에서 찾기</button></div>
  </form>`}
  ${R.length?`<p class="note">${bulk.busy?`찾는 중… ${R.filter(r=>r.st).length} / ${R.length}`:`${R.length}곳 중 ${found}곳을 찾았어요. 건축가와 유형을 채우고 올릴 곳을 골라 주세요. 건축가는 나중에 '수정'으로 넣어도 돼요.`}</p>
+ <div class="row2" style="margin-top:8px"><input id="bArch" placeholder="선택한 곳 건축가 한 번에 (예: 페터 춤토르)" aria-label="건축가 한 번에 넣기"><button type="button" class="btn sm" id="bArchGo">한 번에 넣기</button></div>
  <div class="acts"><button type="button" class="btn sm" id="bulkAll">전체 선택/해제</button><button type="button" class="btn sm pri" id="bulkSave" ${bulk.busy||!on?'disabled':''}>선택한 ${on}곳 지도에 올리기</button></div>
  ${R.map((r,i)=>`<div class="brow${r.on?' on':''}">
   <label class="bchk"><input type="checkbox" data-bi="${i}" data-bk="on" ${r.on?'checked':''} ${r.lat==null||r.done?'disabled':''}> <b>${esc(r.name||'(이름 없음)')}</b></label>
-  <div class="note" style="margin:2px 0 6px">${r.done?'✓ 올렸어요':r.st==='dup'?'이미 지도에 있는 곳 같아요 · ':''}${r.lat!=null?`<button type="button" class="back" data-bfly="${i}" style="min-height:0">${esc(r.addr||(r.lat.toFixed(4)+', '+r.lon.toFixed(4)))} ↗</button>`:r.st==='none'?'구글 지도에서 못 찾았어요. 이름에 도시를 붙여 다시 해 보세요.':r.st==='err'?'검색이 막혀 있어요 (Places API 확인)':'찾는 중…'}</div>
+  <div class="note" style="margin:2px 0 6px">${r.done?'✓ 올렸어요':r.st==='dup'?'이미 지도에 있는 곳 같아요 · ':r.st==='city'?'건물이 아니라 도시·지역 같아서 뺐어요 · ':''}${r.lat!=null?`<button type="button" class="back" data-bfly="${i}" style="min-height:0">${esc(r.addr||(r.lat.toFixed(4)+', '+r.lon.toFixed(4)))} ↗</button>`:r.st==='none'?'구글 지도에서 못 찾았어요. 이름에 도시를 붙여 다시 해 보세요.':r.st==='err'?'검색이 막혀 있어요 (Places API 확인)':'찾는 중…'}</div>
   ${r.lat!=null&&!r.done?`<div class="row2"><input data-bi="${i}" data-bk="arch" placeholder="건축가" value="${esc(r.arch||'')}" aria-label="건축가"><select data-bi="${i}" data-bk="type" aria-label="유형">${TYPES.map(t=>`<option${r.type===t?' selected':''}>${t}</option>`).join('')}</select></div>`:''}
  </div>`).join('')}`:''}`;
 }
@@ -407,14 +408,14 @@ async function bulkFind(){
   const q=r.name||(r.url.match(/\/maps\/(?:place|search)\/([^/@?]+)/)||[])[1]&&decodeURIComponent(r.url.match(/\/maps\/(?:place|search)\/([^/@?]+)/)[1].replace(/\+/g,' '));
   if(!r.name&&q)r.name=q;
   if(r.lat==null&&q&&Place){
-   try{const {places}=await Place.searchByText({textQuery:q,fields:['displayName','location','formattedAddress'],maxResultCount:1,language:'ko'});
-    const p=places&&places[0];if(p&&p.location){r.lat=p.location.lat();r.lon=p.location.lng();r.addr=p.formattedAddress||'';if(!r.name)r.name=p.displayName||''}}
+   try{const {places}=await Place.searchByText({textQuery:q,fields:['displayName','location','formattedAddress','types'],maxResultCount:1,language:'ko'});
+    const p=places&&places[0];if(p&&p.location){r.lat=p.location.lat();r.lon=p.location.lng();r.addr=p.formattedAddress||'';if(!r.name)r.name=p.displayName||'';r.city=/^(locality|country|administrative_area_level_\d|postal_town|political)$/.test((p.types||[])[0]||'')||(p.types||[]).includes('locality')}}
    catch(e){r.st='err'}
    await new Promise(z=>setTimeout(z,250));
   }
   if(r.lat!=null){
-   const dup=all().some(p=>km(p,r)<0.15);
-   r.st=dup?'dup':'ok';r.on=!dup;
+   const dup=all().some(p=>km(p,r)<0.4);
+   r.st=r.city?'city':dup?'dup':'ok';r.on=!dup&&!r.city;
   }else if(!r.st)r.st=Place?'none':'err';
   if(view==='bulk')refreshBulk();
  }
@@ -511,6 +512,7 @@ side.addEventListener('click',async e=>{
  if(t.closest('[data-fr]')){fr=t.dataset.fr;renderList();drawPts();if(fr)flyBox(REGIONS[fr]);return}
  if(t.id==='bulkBtn'){bulk={rows:[],busy:false};go('bulk');return}
  if(t.id==='bulkGo'){bulkFind();return}
+ if(t.id==='bArchGo'){const v=document.getElementById('bArch').value.trim();if(!v)return;let n=0;bulk.rows.forEach(r=>{if(r.on&&!r.done){r.arch=v;n++}});renderBulk();toast(`${n}곳에 넣었어요`);return}
  if(t.id==='bulkSave'){bulkSave();return}
  if(t.id==='bulkAll'){const on=!bulk.rows.every(r=>r.on||!r.lat);bulk.rows.forEach(r=>{if(r.lat!=null)r.on=on});renderBulk();return}
  if(t.dataset.bfly){const r=bulk.rows[+t.dataset.bfly];if(r&&r.lat!=null)focusOn({lat:r.lat,lon:r.lon});return}
