@@ -115,6 +115,7 @@ form textarea{min-height:90px;resize:vertical}
 .picking~.hint{display:block}
 #msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px;pointer-events:none}
 .gmap{position:absolute;inset:0}
+#acSlot gmp-place-autocomplete{width:100%;color-scheme:light}
 .gpt{all:unset;position:absolute;left:0;top:0;cursor:pointer;display:flex;align-items:center;gap:4px;transform:translate(-7px,-7px);white-space:nowrap}
 .gpt i{width:12px;height:12px;background:#111;border:1.5px solid #fff;flex:none}
 .gpt.mine i{background:#fff;border:2px solid #111}
@@ -330,7 +331,8 @@ function renderAdd(){
  <h2>건축물 추가</h2>
  <p class="note">아직 지도에 없는 건축물을 알려 주세요. 다른 사람들이 사진과 후기로 살을 붙여 갑니다.</p>
  <form id="addF">
-  <label for="aG">구글 지도 링크 붙여넣기 (위치 자동 입력)</label><input id="aG" placeholder="google.com/maps/place/… 주소 또는 37.5767, 126.9878" value="${esc(f.g||'')}">
+  ${GM?'<label>구글 지도에서 이름으로 찾기 (위치 자동 입력)</label><div id="acSlot"></div><p class="note" id="acMsg" style="margin:4px 0 0"></p>':''}
+  <label for="aG">${GM?'또는 ':''}구글 지도 링크·좌표 붙여넣기</label><input id="aG" placeholder="google.com/maps/place/… 주소 또는 37.5767, 126.9878" value="${esc(f.g||'')}">
   <label for="aN">건축물 이름 *</label><input id="aN" required maxlength="60" value="${esc(f.name||'')}">
   <label for="aA">건축가 *</label><input id="aA" required maxlength="60" value="${esc(f.arch||'')}">
   <div class="row2"><div><label for="aY">준공 연도</label><input id="aY" inputmode="numeric" maxlength="4" value="${esc(f.year||'')}"></div>
@@ -344,6 +346,7 @@ function renderAdd(){
   ${assets?'<label for="aP">사진 (선택)</label><input id="aP" type="file" accept="image/*" multiple>':''}
   <div class="acts"><button class="btn pri" type="submit">지도에 올리기</button></div>
  </form>`;
+ mountAc();
 }
 
 function render(){
@@ -409,7 +412,8 @@ side.addEventListener('input',e=>{
  const v=e.target.value,g=parseG(v);keepForm();
  if(g){picking.lat=g.lat;picking.lon=g.lon;if(g.name&&!picking.name){picking.name=g.name;document.getElementById('aN').value=g.name}
   document.getElementById('ll').textContent=`${g.lat.toFixed(4)}, ${g.lon.toFixed(4)} (구글 지도 링크에서 읽음)`;drawPts();focusOn(picking)}
- else if(/goo\.gl|maps\.app/.test(v))document.getElementById('ll').textContent='짧은 공유 링크는 읽을 수 없어요. 구글 지도에서 장소를 열고 주소창의 긴 주소를 붙여 넣거나, 핀을 길게 눌러 나온 좌표를 붙여 넣어 주세요.';
+ else if(/goo\.gl|maps\.app/.test(v)){const m='공유 버튼으로 받은 짧은 링크(maps.app.goo.gl)는 구글이 다른 사이트에서 열어 보지 못하게 막아 둬서 읽을 수 없어요. '+(GM?'위의 "이름으로 찾기"를 써 주세요.':'컴퓨터 주소창의 긴 주소나, 핀을 길게 눌러 나온 좌표를 붙여 넣어 주세요.');document.getElementById('ll').textContent=m;toast('짧은 공유 링크는 읽을 수 없어요')}
+ else if(/google\.[a-z.]+\/maps|maps\.google/.test(v)){document.getElementById('ll').textContent='이 링크에는 위치 숫자가 없어요. 구글 지도에서 장소를 연 뒤 주소창의 주소를 복사해 주세요.'}
 });
 side.addEventListener('change',async e=>{
  if(e.target.id!=='phIn'||!assets)return;const fs=[...e.target.files];if(!fs.length)return;
@@ -563,6 +567,34 @@ function gmInit(){
  flyBox(REGIONS.전체);
  render();
  if(wantFocus&&byId(wantFocus)){focusOn(byId(wantFocus));wantFocus=null}
+}
+/* 구글 장소 검색 (Places API (New) 필요) */
+let acEl=null,acTried=false;
+async function mountAc(){
+ const slot=document.getElementById('acSlot');if(!slot||!GM)return;
+ const msgEl=()=>document.getElementById('acMsg');
+ if(!acEl&&!acTried){
+  acTried=true;
+  try{
+   const {PlaceAutocompleteElement}=await google.maps.importLibrary('places');
+   acEl=new PlaceAutocompleteElement();acEl.id='ac';
+   acEl.addEventListener('gmp-select',async ev=>{
+    try{
+     const pl=ev.placePrediction.toPlace();
+     await pl.fetchFields({fields:['displayName','location','formattedAddress']});
+     if(!picking||!pl.location)return;
+     keepForm();picking.lat=pl.location.lat();picking.lon=pl.location.lng();
+     if(!picking.name)picking.name=pl.displayName||'';
+     if(!picking.city&&pl.formattedAddress)picking.city=pl.formattedAddress.slice(0,40);
+     renderAdd();drawPts();focusOn(picking);toast('구글 지도에서 위치를 가져왔어요');
+    }catch(e){const m=msgEl();if(m)m.textContent='장소 정보를 가져오지 못했어요. 구글 키에 Places API (New)가 켜져 있는지 확인해 주세요.'}
+   });
+   acEl.addEventListener('gmp-error',()=>{const m=msgEl();if(m)m.textContent='구글 장소 검색이 막혀 있어요. 구글 키에 Places API (New)를 켜 주세요.'});
+  }catch(e){acEl=null}
+ }
+ const slot2=document.getElementById('acSlot');if(!slot2)return;
+ if(acEl)slot2.appendChild(acEl);
+ else{const m=msgEl();if(m)m.textContent='구글 장소 검색을 불러오지 못했어요. 아래에 링크나 좌표를 붙여 넣어 주세요.'}
 }
 function gmDraw(){
  const {layer,route}=GM;if(!layer.div)return;
