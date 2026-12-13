@@ -129,6 +129,11 @@ form textarea{min-height:90px;resize:vertical}
 .picking~.hint{display:block}
 #msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px;pointer-events:none}
 .gmap{position:absolute;inset:0}
+.brow{padding:10px 0;border-top:1px solid var(--line)}
+.brow.on b{color:var(--acc)}
+.bchk{display:flex;gap:8px;align-items:center;min-height:36px;cursor:pointer}
+.bchk input{width:20px;height:20px;accent-color:var(--acc)}
+.brow input,.brow select{width:100%;min-height:40px;padding:6px 8px;border:1.5px solid var(--line);background:var(--bg);font-size:16px}
 #acSlot gmp-place-autocomplete{width:100%;color-scheme:light}
 .gpt{all:unset;position:absolute;left:0;top:0;cursor:pointer;display:flex;align-items:center;gap:4px;transform:translate(-7px,-7px);white-space:nowrap}
 .gpt i{width:12px;height:12px;background:#111;border:1.5px solid #fff;flex:none}
@@ -255,7 +260,7 @@ function gTrip(T){if(T.length<2)return T[0]?gDir(T[0]):'';const mid=T.slice(1,-1
 // 구글 지도 주소(또는 "37.57, 126.98" 같은 좌표)에서 위치와 이름 읽기
 function parseG(u){
  u=(u||'').trim();if(!u)return null;
- const m=u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||u.match(/[?&](?:q|query|ll|destination|center)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i)||u.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
+ const m=u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||u.match(/\/maps\/search\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/)||u.match(/[?&](?:q|query|ll|destination|center)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i)||u.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
  if(!m)return null;const lat=+m[1],lon=+m[2];if(Math.abs(lat)>90||Math.abs(lon)>180)return null;
  let name='';const n=u.match(/\/place\/([^/@?]+)/);if(n){try{name=decodeURIComponent(n[1].replace(/\+/g,' '))}catch(e){}}
  return {lat,lon,name};
@@ -347,6 +352,93 @@ function renderTrip(){
  </div>`;
 }
 
+/* ---------- 여러 곳 한 번에 가져오기 ---------- */
+let bulk={rows:[],busy:false};
+const guessRegion=(lat,lon)=>{for(const [k,b] of Object.entries(REGIONS)){if(k==='전체')continue;if(lon>=b[0]&&lon<=b[2]&&lat>=b[1]&&lat<=b[3])return k}return '기타'};
+// CSV(구글 테이크아웃 저장 목록: Title,Note,URL…) 또는 한 줄에 하나씩 쓴 이름
+function parseCSV(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}else f+=c}if(f||row.length){row.push(f);out.push(row)}return out.filter(r=>r.some(x=>x.trim()))}
+function readList(text){
+ const t=text.replace(/^﻿/,'').trim();if(!t)return[];
+ const first=t.split(/\r?\n/)[0].toLowerCase();
+ if(/title|제목|이름/.test(first)&&first.includes(',')){
+  const rows=parseCSV(t),h=rows.shift().map(x=>x.trim().toLowerCase());
+  const ti=h.findIndex(x=>/^(title|제목|이름|name)$/.test(x)),ui=h.findIndex(x=>/url/.test(x)),ni=h.findIndex(x=>/^(note|메모|comment)$/.test(x));
+  return rows.map(r=>({name:(r[ti<0?0:ti]||'').trim(),url:ui<0?'':(r[ui]||''),note:ni<0?'':(r[ni]||'').trim()})).filter(x=>x.name||x.url);
+ }
+ return t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>/^https?:/.test(l)?{name:'',url:l,note:''}:{name:l,url:'',note:''});
+}
+function renderBulk(){
+ if(!writable()){side.innerHTML=`<button type="button" class="back" id="back">← 돌아가기</button><p class="note" style="margin-top:12px">${status()}</p>${loginBtn()}`;return}
+ const R=bulk.rows,found=R.filter(r=>r.lat!=null).length,on=R.filter(r=>r.on).length;
+ side.innerHTML=`
+ <button type="button" class="back" id="back">← 돌아가기</button>
+ <h2>여러 곳 한 번에 가져오기</h2>
+ ${R.length?'':`<p class="note">구글 지도에 저장해 둔 목록을 그대로 가져올 수 있어요.</p>
+ <ol class="look">
+  <li><b>파일로:</b> takeout.google.com 에서 '모두 선택 해제' → <b>저장됨(Saved)</b>만 골라 내보내기 → 받은 압축 파일 안의 목록 이름 <b>.csv</b> 파일을 아래에 넣기</li>
+  <li><b>직접:</b> 구글 지도 목록을 보면서 장소 이름을 한 줄에 하나씩 적어 넣기 (예: 뮤지엄 산 원주)</li>
+ </ol>
+ <form id="bulkF" onsubmit="return false">
+  <label for="bFile">CSV 파일</label><input id="bFile" type="file" accept=".csv,text/csv,text/plain">
+  <label for="bText">또는 이름 목록 (한 줄에 하나)</label><textarea id="bText" placeholder="빛의 교회 이바라키&#10;데시마 미술관&#10;Kolumba Köln"></textarea>
+  <div class="acts"><button type="button" class="btn pri" id="bulkGo">구글 지도에서 찾기</button></div>
+ </form>`}
+ ${R.length?`<p class="note">${bulk.busy?`찾는 중… ${R.filter(r=>r.st).length} / ${R.length}`:`${R.length}곳 중 ${found}곳을 찾았어요. 건축가와 유형을 채우고 올릴 곳을 골라 주세요. 건축가는 나중에 '수정'으로 넣어도 돼요.`}</p>
+ <div class="acts"><button type="button" class="btn sm" id="bulkAll">전체 선택/해제</button><button type="button" class="btn sm pri" id="bulkSave" ${bulk.busy||!on?'disabled':''}>선택한 ${on}곳 지도에 올리기</button></div>
+ ${R.map((r,i)=>`<div class="brow${r.on?' on':''}">
+  <label class="bchk"><input type="checkbox" data-bi="${i}" data-bk="on" ${r.on?'checked':''} ${r.lat==null||r.done?'disabled':''}> <b>${esc(r.name||'(이름 없음)')}</b></label>
+  <div class="note" style="margin:2px 0 6px">${r.done?'✓ 올렸어요':r.st==='dup'?'이미 지도에 있는 곳 같아요 · ':''}${r.lat!=null?`<button type="button" class="back" data-bfly="${i}" style="min-height:0">${esc(r.addr||(r.lat.toFixed(4)+', '+r.lon.toFixed(4)))} ↗</button>`:r.st==='none'?'구글 지도에서 못 찾았어요. 이름에 도시를 붙여 다시 해 보세요.':r.st==='err'?'검색이 막혀 있어요 (Places API 확인)':'찾는 중…'}</div>
+  ${r.lat!=null&&!r.done?`<div class="row2"><input data-bi="${i}" data-bk="arch" placeholder="건축가" value="${esc(r.arch||'')}" aria-label="건축가"><select data-bi="${i}" data-bk="type" aria-label="유형">${TYPES.map(t=>`<option${r.type===t?' selected':''}>${t}</option>`).join('')}</select></div>`:''}
+ </div>`).join('')}`:''}`;
+}
+async function bulkFind(){
+ const file=document.getElementById('bFile')?.files[0];
+ let text=document.getElementById('bText')?.value||'';
+ if(file){try{text=await file.text()}catch(e){toast('파일을 읽지 못했어요');return}}
+ const items=readList(text).slice(0,200);
+ if(!items.length){toast('가져올 장소가 없어요');return}
+ bulk={busy:true,rows:items.map(x=>({name:x.name,note:x.note,url:x.url,lat:null,lon:null,addr:'',arch:'',type:'기타',on:false,st:''}))};
+ renderBulk();
+ let Place=null;
+ if(GM){try{({Place}=await google.maps.importLibrary('places'))}catch(e){}}
+ for(const r of bulk.rows){
+  const g=parseG(r.url);
+  if(g){r.lat=g.lat;r.lon=g.lon;if(!r.name)r.name=g.name}
+  const q=r.name||(r.url.match(/\/maps\/(?:place|search)\/([^/@?]+)/)||[])[1]&&decodeURIComponent(r.url.match(/\/maps\/(?:place|search)\/([^/@?]+)/)[1].replace(/\+/g,' '));
+  if(!r.name&&q)r.name=q;
+  if(r.lat==null&&q&&Place){
+   try{const {places}=await Place.searchByText({textQuery:q,fields:['displayName','location','formattedAddress'],maxResultCount:1,language:'ko'});
+    const p=places&&places[0];if(p&&p.location){r.lat=p.location.lat();r.lon=p.location.lng();r.addr=p.formattedAddress||'';if(!r.name)r.name=p.displayName||''}}
+   catch(e){r.st='err'}
+   await new Promise(z=>setTimeout(z,250));
+  }
+  if(r.lat!=null){
+   const dup=all().some(p=>km(p,r)<0.15);
+   r.st=dup?'dup':'ok';r.on=!dup;
+  }else if(!r.st)r.st=Place?'none':'err';
+  if(view==='bulk')refreshBulk();
+ }
+ bulk.busy=false;if(view==='bulk')refreshBulk();
+}
+function refreshBulk(){const a=document.activeElement;if(a&&side.contains(a)&&a.matches('input:not([type=checkbox]),select,textarea')){bulk.pend=true;return}const y=side.scrollTop;renderBulk();side.scrollTop=y}
+async function bulkSave(){
+ const L=bulk.rows.filter(r=>r.on&&!r.done&&r.lat!=null);if(!L.length)return;
+ bulk.busy=true;renderBulk();let n=0;
+ for(const r of L){
+  try{
+   const p={name:r.name,en:'',arch:r.arch||'',year:'',type:r.type||'기타',region:guessRegion(r.lat,r.lon),city:(r.addr||'').slice(0,40),lat:r.lat,lon:r.lon,look:[],tip:r.note||'',by:me,byName:myName,at:Date.now()};
+   const ref=db.collection('places').doc();await ref.set(p);r.done=true;r.on=false;n++;
+   if(!byId(ref.id))PL.push({...p,id:ref.id});
+  }catch(e){fail(e);break}
+  refreshBulk();
+ }
+ bulk.busy=false;renderBulk();drawPts();if(n)toast(`${n}곳을 지도에 올렸어요`);
+}
+side.addEventListener('change',e=>{const t=e.target;if(view!=='bulk'||t.dataset.bi==null)return;const r=bulk.rows[+t.dataset.bi];if(!r)return;
+ if(t.dataset.bk==='on'){r.on=t.checked;renderBulk()}else{r[t.dataset.bk]=t.value}});
+side.addEventListener('input',e=>{const t=e.target;if(view!=='bulk'||t.dataset.bi==null||t.dataset.bk==='on')return;const r=bulk.rows[+t.dataset.bi];if(r)r[t.dataset.bk]=t.value});
+side.addEventListener('focusout',()=>{if(view==='bulk'&&bulk.pend)setTimeout(()=>{const a=document.activeElement;if(!(a&&side.contains(a)&&a.matches('input:not([type=checkbox]),select')))if(bulk.pend){bulk.pend=false;refreshBulk()}},300)});
+
 function renderAdd(){
  if(!writable()){side.innerHTML=`<button type="button" class="back" id="back">← 목록으로</button><p class="note" style="margin-top:12px">${status()}</p>${loginBtn()}`;return}
  const f=picking||{};
@@ -354,6 +446,7 @@ function renderAdd(){
  <button type="button" class="back" id="back">← 취소</button>
  <h2>${f.editing?'건축물 수정':'건축물 추가'}</h2>
  <p class="note">${f.editing?'고칠 내용을 바꾸고 저장을 눌러 주세요.':'아직 지도에 없는 건축물을 알려 주세요. 다른 사람들이 사진과 후기로 살을 붙여 갑니다.'}</p>
+ ${f.editing?'':'<div class="acts"><button type="button" class="btn sm" id="bulkBtn">구글 지도 목록에서 여러 곳 한 번에 가져오기</button></div>'}
  <form id="addF">
   ${GM?'<label>구글 지도에서 이름으로 찾기 (위치 자동 입력)</label><div id="acSlot"></div><p class="note" id="acMsg" style="margin:4px 0 0"></p>':''}
   <label for="aG">${GM?'또는 ':''}구글 지도 링크·좌표 붙여넣기</label><input id="aG" placeholder="google.com/maps/place/… 주소 또는 37.5767, 126.9878" value="${esc(f.g||'')}">
@@ -376,11 +469,12 @@ function renderAdd(){
 function render(){
  pend=false;
  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===(view==='trip'?'trip':'list')));
- ({list:renderList,detail:renderDetail,trip:renderTrip,add:renderAdd})[view]();
+ ({list:renderList,detail:renderDetail,trip:renderTrip,add:renderAdd,bulk:renderBulk})[view]();
  drawPts();
 }
 // 다른 사람의 글이 실시간으로 들어올 때: 입력 중인 칸이 있으면 화면을 다시 그리지 않고 기다림
 function refresh(){
+ if(view==='bulk'){drawPts();return}
  const a=document.activeElement;
  if(busy||(a&&side.contains(a)&&a.matches('input,textarea,select')&&a.id!=='q')){pend=true;drawPts();return}
  const y=side.scrollTop;render();side.scrollTop=y;
@@ -415,7 +509,12 @@ side.addEventListener('click',async e=>{
  const card=t.closest('.card');if(card){go('detail',card.dataset.id);focusOn(byId(sel));return}
  if(t.closest('[data-ft]')){ft=t.dataset.ft;renderList();drawPts();return}
  if(t.closest('[data-fr]')){fr=t.dataset.fr;renderList();drawPts();if(fr)flyBox(REGIONS[fr]);return}
- if(t.id==='back'){if(view==='add'&&picking?.editing){const id=picking.editing;go('detail',id);return}go('list');return}
+ if(t.id==='bulkBtn'){bulk={rows:[],busy:false};go('bulk');return}
+ if(t.id==='bulkGo'){bulkFind();return}
+ if(t.id==='bulkSave'){bulkSave();return}
+ if(t.id==='bulkAll'){const on=!bulk.rows.every(r=>r.on||!r.lat);bulk.rows.forEach(r=>{if(r.lat!=null)r.on=on});renderBulk();return}
+ if(t.dataset.bfly){const r=bulk.rows[+t.dataset.bfly];if(r&&r.lat!=null)focusOn({lat:r.lat,lon:r.lon});return}
+ if(t.id==='back'){if(view==='bulk'){picking={};go('add');return}if(view==='add'&&picking?.editing){const id=picking.editing;go('detail',id);return}go('list');return}
  if(t.dataset.login){login();return}
  if(t.id==='editBtn'){const p=byId(sel);if(!p)return;picking={...p,look:(Array.isArray(p.look)?p.look:[]).join('\n'),editing:p.id,g:''};go('add');return}
  if(t.tagName==='IMG'&&(t.closest('.gal')||t.closest('.rev'))){lb.querySelector('img').src=t.src;lb.classList.add('on');return}
