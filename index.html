@@ -22,6 +22,8 @@ header{display:flex;align-items:center;gap:12px;padding:0 16px;min-height:60px;b
 .brand{display:flex;align-items:baseline;gap:10px;margin-right:auto}
 .brand b{font-size:22px;letter-spacing:-.02em}
 .brand span{color:var(--mute);font-size:14px}
+#auth{display:flex;align-items:center;gap:8px;font-size:14px}
+#auth b{font-weight:500;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mark{width:18px;height:18px;border:2.5px solid var(--ink);position:relative;align-self:center}
 .mark::after{content:"";position:absolute;inset:3px;background:var(--acc)}
 .btn{text-decoration:none;min-height:44px;padding:0 16px;border:1.5px solid var(--ink);background:var(--panel);cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-weight:500}
@@ -148,6 +150,7 @@ form textarea{min-height:90px;resize:vertical}
 <header>
  <div class="mark" aria-hidden="true"></div>
  <div class="brand"><b>답사지도</b><span>건축인을 위한 여행 지도</span></div>
+ <span id="auth"></span>
  <button class="btn pri" id="addBtn" type="button">+ 건축물 추가</button>
 </header>
 <main>
@@ -171,6 +174,7 @@ form textarea{min-height:90px;resize:vertical}
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
 {
 /* ---------- 예시 데이터: 공유 저장소에 연결되지 않을 때만 보여 줌 (연결되면 저장소의 places를 씀) ---------- */
@@ -223,6 +227,8 @@ const avg=id=>{const r=revs(id);return r.length?r.reduce((a,b)=>a+rnum(b),0)/r.l
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const km=(a,b)=>{const R=6371,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.lon)*t,x=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
 const who=(id,nick)=>nick||NM[id]||'익명';
+let SB=null,myName='';
+const loginBtn=()=>useSupa()&&!me?'<button type="button" class="btn sm pri" data-login="1">구글로 로그인</button>':'';
 
 /* ---------- 구글 지도 연결 ---------- */
 const G='https://www.google.com/maps/';
@@ -257,6 +263,7 @@ function starTxt(id){const r=revs(id);return r.length?`<span class="stars">★ $
 function status(){
  if(mode==='loading')return '함께 쓰는 지도를 불러오는 중…';
  if(mode==='offline')return '공유 저장소에 연결되지 않아 예시 건축물만 볼 수 있어요.';
+ if(useSupa()&&!me)return '구글 계정으로 로그인하면 건축물·사진·후기를 올리고, 내가 올린 것을 고치거나 지울 수 있어요.';
  if(canWrite===false)return '보기 전용이에요. 건축물·사진·후기를 올리려면 지도 주인에게 편집 권한을 받아 주세요.';
  return '모두가 함께 채우는 지도예요. 올린 건축물·사진·후기는 이 지도를 여는 모든 사람에게 보여요.';
 }
@@ -282,7 +289,7 @@ function renderDetail(){
  <button type="button" class="back" id="back">← 목록으로</button>
  <h2>${esc(p.name)}</h2>
  <div class="note">${esc(p.en||'')}</div>
- <dl><dt>건축가</dt><dd>${esc(p.arch)}</dd><dt>준공</dt><dd>${esc(p.year||'모름')}</dd><dt>유형</dt><dd>${esc(p.type)}</dd><dt>위치</dt><dd>${esc(p.city||"—")}</dd><dt>평점</dt><dd>${starTxt(p.id)}</dd>${p.by?`<dt>올린 사람</dt><dd>${esc(who(p.by))}</dd>`:''}</dl>
+ <dl><dt>건축가</dt><dd>${esc(p.arch)}</dd><dt>준공</dt><dd>${esc(p.year||'모름')}</dd><dt>유형</dt><dd>${esc(p.type)}</dd><dt>위치</dt><dd>${esc(p.city||"—")}</dd><dt>평점</dt><dd>${starTxt(p.id)}</dd>${p.by?`<dt>올린 사람</dt><dd>${esc(who(p.by,p.byName))}</dd>`:''}</dl>
  <div class="acts">
   <a class="btn sm" href="${gSearch(p)}" target="_blank" rel="noopener">구글 지도에서 보기 ↗</a>
   <a class="btn sm" href="${gDir(p)}" target="_blank" rel="noopener">길찾기 ↗</a>
@@ -290,7 +297,7 @@ function renderDetail(){
  <div class="acts">
   <button type="button" class="btn sm${inTrip?' on':''}" id="tripBtn">${inTrip?'✓ 코스에 담김':'+ 답사 코스에 담기'}</button>
   <button type="button" class="btn sm${want?' on':''}" id="wantBtn">${want?'♥ 가고 싶어요':'♡ 가고 싶어요'}</button>
-  ${canDel?'<button type="button" class="btn sm" id="delBtn">삭제</button>':''}
+  ${canDel?'<button type="button" class="btn sm" id="editBtn">수정</button><button type="button" class="btn sm" id="delBtn">삭제</button>':''}
  </div>
  ${look.length?`<h4>답사 포인트</h4><ul class="look">${look.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}
  ${p.tip?`<h4>방문 팁</h4><p style="margin:0">${esc(p.tip)}</p>`:''}
@@ -298,10 +305,11 @@ function renderDetail(){
  ${P.length?`<div class="gal">${P.map(s=>`<img src="${src(s.asset)}" alt="${esc(p.name)} 사진" loading="lazy">`).join('')}</div>`:'<div class="empty">아직 사진이 없어요. 첫 사진을 올려 주세요.</div>'}
  ${w&&assets?'<label class="btn sm up">사진 올리기<input type="file" accept="image/*" multiple id="phIn"></label>':''}
  <h4>후기 ${R.length}</h4>
+ ${!w&&useSupa()&&!me&&mode==='live'?`<p class="note">로그인하면 사진과 후기를 남길 수 있어요.</p>${loginBtn()}`:''}
  ${R.map(r=>`<div class="rev"><div class="who"><span class="stars">${'★'.repeat(rnum(r))}${'☆'.repeat(5-rnum(r))}</span><span>${esc(who(r.by,r.nick))}</span><span>${esc(r.d)}</span>${writable()&&((me&&r.by===me)||isAdmin)?`<button type="button" class="back" data-delrev="${esc(r.id)}" style="min-height:0">지우기</button>`:''}</div><p>${esc(r.t)}</p>${typeof r.img==='string'&&r.img?`<img src="${src(r.img)}" alt="후기 사진" loading="lazy">`:''}</div>`).join('')}
  ${w?`<form id="revF">
   <label>별점</label><div class="rate" id="rate">${[1,2,3,4,5].map(n=>`<button type="button" data-r="${n}" aria-label="${n}점" class="${draft.rate>=n?'on':''}">★</button>`).join('')}</div>
-  <label for="rBy">닉네임 (비우면 계정 이름)</label><input id="rBy" maxlength="20" placeholder="${esc(NM[me]||'익명')}">
+  <label for="rBy">닉네임 (비우면 계정 이름)</label><input id="rBy" maxlength="20" placeholder="${esc(myName||NM[me]||'익명')}">
   <label for="rT">후기</label><textarea id="rT" required maxlength="1000" placeholder="빛이 좋은 시간, 동선, 놓치기 쉬운 디테일 등"></textarea>
   ${assets?'<label for="rImg">사진 1장 (선택)</label><input id="rImg" type="file" accept="image/*">':''}
   <div class="acts"><button class="btn pri" type="submit">후기 남기기</button></div>
@@ -324,12 +332,12 @@ function renderTrip(){
 }
 
 function renderAdd(){
- if(!writable()){side.innerHTML=`<button type="button" class="back" id="back">← 목록으로</button><p class="note" style="margin-top:12px">${status()}</p>`;return}
+ if(!writable()){side.innerHTML=`<button type="button" class="back" id="back">← 목록으로</button><p class="note" style="margin-top:12px">${status()}</p>${loginBtn()}`;return}
  const f=picking||{};
  side.innerHTML=`
  <button type="button" class="back" id="back">← 취소</button>
- <h2>건축물 추가</h2>
- <p class="note">아직 지도에 없는 건축물을 알려 주세요. 다른 사람들이 사진과 후기로 살을 붙여 갑니다.</p>
+ <h2>${f.editing?'건축물 수정':'건축물 추가'}</h2>
+ <p class="note">${f.editing?'고칠 내용을 바꾸고 저장을 눌러 주세요.':'아직 지도에 없는 건축물을 알려 주세요. 다른 사람들이 사진과 후기로 살을 붙여 갑니다.'}</p>
  <form id="addF">
   ${GM?'<label>구글 지도에서 이름으로 찾기 (위치 자동 입력)</label><div id="acSlot"></div><p class="note" id="acMsg" style="margin:4px 0 0"></p>':''}
   <label for="aG">${GM?'또는 ':''}구글 지도 링크·좌표 붙여넣기</label><input id="aG" placeholder="google.com/maps/place/… 주소 또는 37.5767, 126.9878" value="${esc(f.g||'')}">
@@ -343,8 +351,8 @@ function renderAdd(){
   <div class="pick"><button type="button" class="btn sm${f.picking?' on':''}" id="pickBtn">${f.picking?'지도를 눌러 주세요…':'지도에서 위치 찍기'}</button><span id="ll">${f.lat!=null?`${f.lat.toFixed(4)}, ${f.lon.toFixed(4)}`:'아직 선택 안 함'}</span></div>
   <label for="aL">답사 포인트 (한 줄에 하나)</label><textarea id="aL" placeholder="꼭 봐야 할 공간, 디테일, 빛">${esc(f.look||'')}</textarea>
   <label for="aTip">방문 팁</label><input id="aTip" maxlength="200" placeholder="예약, 운영 시간, 가는 길" value="${esc(f.tip||'')}">
-  ${assets?'<label for="aP">사진 (선택)</label><input id="aP" type="file" accept="image/*" multiple>':''}
-  <div class="acts"><button class="btn pri" type="submit">지도에 올리기</button></div>
+  ${assets&&!f.editing?'<label for="aP">사진 (선택)</label><input id="aP" type="file" accept="image/*" multiple>':''}
+  <div class="acts"><button class="btn pri" type="submit">${f.editing?'저장':'지도에 올리기'}</button></div>
  </form>`;
  mountAc();
 }
@@ -373,6 +381,7 @@ function go(v,id){
 const shrink=(file,m=1600)=>new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.onload=()=>{URL.revokeObjectURL(u);const s=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(),'image/jpeg',.82)};im.src=u});
 async function upload(file){const b=await shrink(file);const r=await assets.upload(b);return r.id}
 function fail(e){
+ if(e?.code==='invalid_argument'&&useSupa()){toast(me?'내가 올린 것만 고치거나 지울 수 있어요.':'구글로 로그인해 주세요.');return}
  if(e?.code==='invalid_argument'){canWrite=false;toast('저장 권한이 없어요. 지도 주인에게 편집 권한을 받아 주세요.');render();return}
  if(e?.code==='quota_exceeded'){toast('저장 공간이 가득 찼어요.');return}
  toast('저장하지 못했어요. 잠시 후 다시 해 주세요.');
@@ -390,14 +399,16 @@ side.addEventListener('click',async e=>{
  const card=t.closest('.card');if(card){go('detail',card.dataset.id);focusOn(byId(sel));return}
  if(t.closest('[data-ft]')){ft=t.dataset.ft;renderList();drawPts();return}
  if(t.closest('[data-fr]')){fr=t.dataset.fr;renderList();drawPts();if(fr)flyBox(REGIONS[fr]);return}
- if(t.id==='back'){go('list');return}
+ if(t.id==='back'){if(view==='add'&&picking?.editing){const id=picking.editing;go('detail',id);return}go('list');return}
+ if(t.dataset.login){login();return}
+ if(t.id==='editBtn'){const p=byId(sel);if(!p)return;picking={...p,look:(Array.isArray(p.look)?p.look:[]).join('\n'),editing:p.id,g:''};go('add');return}
  if(t.tagName==='IMG'&&(t.closest('.gal')||t.closest('.rev'))){lb.querySelector('img').src=t.src;lb.classList.add('on');return}
  if(t.id==='tripBtn'){const i=S.trip.indexOf(sel);i<0?S.trip.push(sel):S.trip.splice(i,1);save();render();toast(i<0?'답사 코스에 담았어요':'코스에서 뺐어요');return}
  if(t.id==='wantBtn'){const i=S.want.indexOf(sel);i<0?S.want.push(sel):S.want.splice(i,1);save();render();return}
  if(t.id==='delBtn'){
   if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 삭제할까요? 한 번 더 누르기';return}
   const id=sel;busy=true;
-  try{await db.doc('places/'+id).delete();for(const r of revs(id))await db.doc('reviews/'+r.id).delete();for(const r of photos(id))await db.doc('photos/'+r.id).delete();S.trip=S.trip.filter(x=>x!==id);S.want=S.want.filter(x=>x!==id);save();busy=false;go('list');toast('삭제했어요')}catch(err){busy=false;fail(err)}
+  try{await db.doc('places/'+id).delete();for(const r of revs(id))await db.doc('reviews/'+r.id).delete().catch(()=>{});for(const r of photos(id))await db.doc('photos/'+r.id).delete().catch(()=>{});S.trip=S.trip.filter(x=>x!==id);S.want=S.want.filter(x=>x!==id);save();busy=false;go('list');toast('삭제했어요')}catch(err){busy=false;fail(err)}
   return}
  if(t.dataset.delrev){try{await db.doc('reviews/'+t.dataset.delrev).delete();toast('후기를 지웠어요')}catch(err){fail(err)}return}
  const rb=t.closest('#rate button');if(rb){draft.rate=+rb.dataset.r;document.querySelectorAll('#rate button').forEach(b=>b.classList.toggle('on',+b.dataset.r<=draft.rate));return}
@@ -430,7 +441,7 @@ side.addEventListener('submit',async e=>{
   busy=true;btn.disabled=true;btn.textContent='올리는 중…';
   try{
    const f=document.getElementById('rImg')?.files[0];let img='';if(f&&assets){try{img=await upload(f)}catch(err){toast('사진은 올리지 못했어요')}}
-   await db.collection('reviews').add({place:sel,r:draft.rate,t:text,nick:document.getElementById('rBy').value.trim(),by:me,d:today(),at:Date.now(),img});
+   await db.collection('reviews').add({place:sel,r:draft.rate,t:text,nick:document.getElementById('rBy').value.trim()||myName,by:me,d:today(),at:Date.now(),img});
    draft={rate:0};busy=false;render();toast('후기를 남겼어요');
   }catch(err){busy=false;btn.disabled=false;btn.textContent='후기 남기기';fail(err)}
  }
@@ -438,9 +449,16 @@ side.addEventListener('submit',async e=>{
   keepForm();
   if(picking.lat==null){toast('지도에서 위치를 찍거나 구글 지도 링크를 붙여 넣어 주세요');return}
   busy=true;btn.disabled=true;btn.textContent='올리는 중…';
+  if(picking.editing){
+   const id=picking.editing;
+   const ch={name:picking.name,arch:picking.arch,year:/^\d{3,4}$/.test(picking.year||'')?+picking.year:(picking.year||''),type:picking.type,region:picking.region,city:picking.city||'',lat:picking.lat,lon:picking.lon,look:(picking.look||'').split('\n').map(s=>s.trim()).filter(Boolean),tip:picking.tip||''};
+   try{await db.doc('places/'+id).update(ch);const o=byId(id);if(o)Object.assign(o,ch);picking=null;setPick();busy=false;go('detail',id);toast('저장했어요')}
+   catch(err){busy=false;btn.disabled=false;btn.textContent='저장';fail(err)}
+   return;
+  }
   try{
    const ref=db.collection('places').doc();
-   const p={name:picking.name,en:'',arch:picking.arch,year:/^\d{3,4}$/.test(picking.year||'')?+picking.year:(picking.year||''),type:picking.type,region:picking.region,city:picking.city||'',lat:picking.lat,lon:picking.lon,look:(picking.look||'').split('\n').map(s=>s.trim()).filter(Boolean),tip:picking.tip||'',by:me,at:Date.now()};
+   const p={name:picking.name,en:'',arch:picking.arch,year:/^\d{3,4}$/.test(picking.year||'')?+picking.year:(picking.year||''),type:picking.type,region:picking.region,city:picking.city||'',lat:picking.lat,lon:picking.lon,look:(picking.look||'').split('\n').map(s=>s.trim()).filter(Boolean),tip:picking.tip||'',by:me,byName:myName,at:Date.now()};
    await ref.set(p);
    const fs=[...(document.getElementById('aP')?.files||[])];
    for(const f of fs){try{const a=await upload(f);await db.collection('photos').add({place:ref.id,asset:a,by:me,at:Date.now()})}catch(err){}}
@@ -633,31 +651,53 @@ function names(){
  const ids=[...new Set(PL.map(p=>p.by).concat(RV.map(r=>r.by),[me]).filter(x=>typeof x==='string'))];if(!ids.length)return;
  user.profiles(ids).then(ps=>{let ch=false;for(const id in ps){const n=ps[id].name;if(n&&NM[id]!==n){NM[id]=n;ch=true}}if(ch)refresh()});
 }
-/* Supabase를 Claude 저장소와 같은 모양으로 감싸서 나머지 코드는 그대로 씀 */
-// 새 형식 키(sb_publishable_…)는 apikey 머리말만, 옛 형식(anon) 키는 Authorization도 함께 보냄
-const supaH=()=>SUPA.key.startsWith('sb_')?{apikey:SUPA.key}:{apikey:SUPA.key,Authorization:'Bearer '+SUPA.key};
+/* Supabase를 Claude 저장소와 같은 모양으로 감싸서 나머지 코드는 그대로 씀 (로그인은 구글) */
 function supaDb(){
- const H=supaH();
  const subs={};
- const load=async col=>{const r=await fetch(`${SUPA.url}/rest/v1/${col}?select=id,data&order=created_at.asc&limit=5000`,{headers:H});if(!r.ok)throw {code:'unavailable'};
-  const rows=await r.json();const snap={docs:rows.map(x=>({id:x.id,exists:true,data:()=>x.data||{}})),metadata:{fromCache:false}};(subs[col]||[]).forEach(f=>f(snap))};
+ const err=e=>({code:(e&&(e.code==='42501'||e.status===401||e.status===403))?'invalid_argument':'unavailable'});
+ const load=async col=>{const {data,error}=await SB.from(col).select('id,data,uid').order('created_at').limit(5000);if(error)throw err(error);
+  const snap={docs:data.map(x=>({id:x.id,exists:true,data:()=>({...(x.data||{}),by:x.uid||x.data?.by||null})})),metadata:{fromCache:false}};(subs[col]||[]).forEach(f=>f(snap))};
  const reload=()=>Object.keys(subs).forEach(c=>load(c).catch(()=>{}));
  setInterval(reload,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});
  const rid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/-/g,'');
+ const clean=d=>{const o={...d};delete o.by;delete o.id;return o};
  const doc=path=>{const [col,id]=path.split('/');return{id,path,
-  set:async data=>{const r=await fetch(`${SUPA.url}/rest/v1/${col}`,{method:'POST',headers:{...H,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({id,data})});if(!r.ok)throw {code:r.status===401||r.status===403?'invalid_argument':'unavailable'};load(col).catch(()=>{})},
-  delete:async()=>{throw {code:'invalid_argument'}}}};
- return{doc,collection:col=>({doc:id=>doc(col+'/'+(id||rid())),add:async d=>{const x=doc(col+'/'+rid());await x.set(d);return x},
-  onSnapshot:(next,err)=>{(subs[col]=subs[col]||[]).push(next);load(col).catch(e=>err&&err(e));return()=>{}}})};
+  set:async d=>{const {error}=await SB.from(col).insert({id,data:clean(d)});if(error)throw err(error);load(col).catch(()=>{})},
+  update:async ch=>{const {data:cur,error:e1}=await SB.from(col).select('data').eq('id',id).maybeSingle();if(e1)throw err(e1);if(!cur)throw {code:'invalid_argument'};
+   const {data,error}=await SB.from(col).update({data:clean({...cur.data,...ch})}).eq('id',id).select('id');if(error)throw err(error);if(!data.length)throw {code:'invalid_argument'};load(col).catch(()=>{})},
+  delete:async()=>{const {data,error}=await SB.from(col).delete().eq('id',id).select('id');if(error)throw err(error);if(!data.length)throw {code:'invalid_argument'};load(col).catch(()=>{})}}};
+ return{doc,reload,collection:col=>({doc:id=>doc(col+'/'+(id||rid())),add:async d=>{const x=doc(col+'/'+rid());await x.set(d);return x},
+  onSnapshot:(next,e)=>{(subs[col]=subs[col]||[]).push(next);load(col).catch(x=>e&&e(x));return()=>{}}})};
 }
 function supaAssets(){
  return{upload:async blob=>{const name=Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg';
-  const r=await fetch(`${SUPA.url}/storage/v1/object/photos/${name}`,{method:'POST',headers:{...supaH(),'Content-Type':'image/jpeg'},body:blob});
-  if(!r.ok)throw new Error('사진을 올리지 못했어요');return{id:name}}};
+  const {error}=await SB.storage.from('photos').upload(name,blob,{contentType:'image/jpeg'});
+  if(error)throw new Error('사진을 올리지 못했어요');return{id:name}}};
+}
+/* 구글 로그인 */
+const authEl=document.getElementById('auth');
+function renderAuth(){
+ if(!useSupa()||!SB){authEl.innerHTML='';return}
+ authEl.innerHTML=me?`<b title="로그인됨">${esc(myName||'로그인됨')}</b><button type="button" class="btn sm" id="logout">로그아웃</button>`:'<button type="button" class="btn sm" id="login">구글로 로그인</button>';
+}
+authEl.addEventListener('click',e=>{if(e.target.id==='login')login();if(e.target.id==='logout')SB.auth.signOut().then(()=>toast('로그아웃했어요'))});
+function login(){if(!SB)return;SB.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}}).then(({error})=>{if(error)toast('로그인을 시작하지 못했어요. 구글 로그인 설정을 확인해 주세요.')})}
+async function setSession(sess){
+ const id=sess?.user?.id||null;
+ const m=sess?.user?.user_metadata||{};
+ const changed=id!==me;
+ me=id;myName=m.full_name||m.name||'';canWrite=!!me;isAdmin=false;if(me)NM[me]=myName;
+ if(me){try{const {data}=await SB.from('admins').select('uid').eq('uid',me).maybeSingle();isAdmin=!!data}catch(e){}}
+ renderAuth();if(changed||isAdmin)refresh();
 }
 async function connect(){
  if(useSupa()){
-  db=supaDb();assets=supaAssets();canWrite=true;
+  if(!window.supabase){offline();return}
+  SB=window.supabase.createClient(SUPA.url,SUPA.key,{auth:{flowType:'pkce',detectSessionInUrl:true,persistSession:true}});
+  db=supaDb();assets=supaAssets();canWrite=false;
+  try{const {data}=await SB.auth.getSession();await setSession(data.session)}catch(e){renderAuth()}
+  if(/[?&](code|error)=/.test(location.search)){const er=new URLSearchParams(location.search).get('error_description');if(er)toast('로그인하지 못했어요: '+er.slice(0,80));try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
+  SB.auth.onAuthStateChange((ev,sess)=>{setTimeout(()=>setSession(sess),0)});
   const timer=setTimeout(()=>{if(mode==='loading')offline()},10000);
   const on=(col,put)=>db.collection(col).onSnapshot(s=>{put(s.docs.map(d=>({...d.data(),id:d.id})));clearTimeout(timer);mode='live';refresh();if(wantFocus&&byId(wantFocus)){focusOn(byId(wantFocus));wantFocus=null}},()=>{clearTimeout(timer);if(mode==='loading')offline()});
   on('places',v=>PL=v);on('reviews',v=>RV=v);on('photos',v=>PH=v);return;

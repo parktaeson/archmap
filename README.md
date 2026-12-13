@@ -19,7 +19,11 @@
 3. **Project Settings → API**(또는 API Keys)에서 Project URL과 publishable(또는 anon) 키를 복사한다.
 4. `index.html`의 `const SUPA={url:'',key:''};` 에 두 값을 넣는다.
 
-연결 전에는 예시 건축물 보기만 됩니다. 올라온 글을 고치거나 지울 때는 Supabase의 **Table Editor**에서 합니다.
+연결 전에는 예시 건축물 보기만 됩니다.
+
+## 구글 로그인
+
+`setup-login.sql`을 SQL Editor에서 실행하면 로그인한 사람만 올릴 수 있고, 내가 올린 것만 고치고 지울 수 있습니다. 관리자로 등록된 사람은 모든 글을 고치고 지울 수 있습니다. 관리자 등록 방법은 파일 맨 아래에 있습니다.
 
 ## 주소 만들기 (GitHub Pages)
 
