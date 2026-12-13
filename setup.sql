@@ -1,4 +1,4 @@
--- 답사지도: Supabase 설정 (SQL Editor에 통째로 붙여 넣고 Run)
+-- 답사지도: Supabase 처음 설정 (여러 번 실행해도 괜찮아요) (SQL Editor에 통째로 붙여 넣고 Run)
 -- 표 3개: 건축물(places), 후기(reviews), 사진(photos)
 create table if not exists places  (id text primary key, data jsonb not null, created_at timestamptz not null default now());
 create table if not exists reviews (id text primary key, data jsonb not null, created_at timestamptz not null default now());
@@ -8,11 +8,17 @@ create table if not exists photos  (id text primary key, data jsonb not null, cr
 alter table places  enable row level security;
 alter table reviews enable row level security;
 alter table photos  enable row level security;
+drop policy if exists "모두 읽기" on places;
 create policy "모두 읽기" on places  for select using (true);
+drop policy if exists "모두 읽기" on reviews;
 create policy "모두 읽기" on reviews for select using (true);
+drop policy if exists "모두 읽기" on photos;
 create policy "모두 읽기" on photos  for select using (true);
+drop policy if exists "새로 올리기" on places;
 create policy "새로 올리기" on places  for insert with check (octet_length(data::text) < 20000);
+drop policy if exists "새로 올리기" on reviews;
 create policy "새로 올리기" on reviews for insert with check (octet_length(data::text) < 20000);
+drop policy if exists "새로 올리기" on photos;
 create policy "새로 올리기" on photos  for insert with check (octet_length(data::text) < 2000);
 grant select, insert on places, reviews, photos to anon, authenticated;
 
@@ -20,6 +26,7 @@ grant select, insert on places, reviews, photos to anon, authenticated;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('photos', 'photos', true, 5242880, array['image/jpeg'])
 on conflict (id) do nothing;
+drop policy if exists "사진 올리기" on storage.objects;
 create policy "사진 올리기" on storage.objects for insert to anon, authenticated with check (bucket_id = 'photos');
 
 -- 처음 들어가 있는 건축물 18곳
