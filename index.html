@@ -655,7 +655,7 @@ function names(){
 function supaDb(){
  const subs={};
  const err=e=>({code:(e&&(e.code==='42501'||e.status===401||e.status===403))?'invalid_argument':'unavailable'});
- const load=async col=>{const {data,error}=await SB.from(col).select('id,data,uid').order('created_at').limit(5000);if(error)throw err(error);
+ const load=async col=>{let {data,error}=await SB.from(col).select('id,data,uid').order('created_at').limit(5000);if(error&&error.code==='42703')({data,error}=await SB.from(col).select('id,data').order('created_at').limit(5000));if(error)throw err(error);
   const snap={docs:data.map(x=>({id:x.id,exists:true,data:()=>({...(x.data||{}),by:x.uid||x.data?.by||null})})),metadata:{fromCache:false}};(subs[col]||[]).forEach(f=>f(snap))};
  const reload=()=>Object.keys(subs).forEach(c=>load(c).catch(()=>{}));
  setInterval(reload,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});
