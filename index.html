@@ -114,6 +114,17 @@ form textarea{min-height:90px;resize:vertical}
 .hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--acc);color:#fff;padding:10px 16px;font-weight:500;display:none;max-width:90%;text-align:center}
 .picking~.hint{display:block}
 #msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px;pointer-events:none}
+.gmap{position:absolute;inset:0}
+.gpt{all:unset;position:absolute;left:0;top:0;cursor:pointer;display:flex;align-items:center;gap:4px;transform:translate(-7px,-7px);white-space:nowrap}
+.gpt i{width:12px;height:12px;background:#111;border:1.5px solid #fff;flex:none}
+.gpt.mine i{background:#fff;border:2px solid #111}
+.gpt.trip i{background:var(--acc)}
+.gpt.sel i{background:var(--acc);width:16px;height:16px;margin:-2px}
+.gpt.sel{z-index:2}
+.gpt span{font:500 12px "IBM Plex Sans KR",sans-serif;color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;display:none}
+.gpt.lab span,.gpt.sel span{display:inline}
+.gpt:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.gghost{position:absolute;width:20px;height:20px;border:2.5px solid var(--acc);border-radius:50%;transform:translate(-10px,-10px);pointer-events:none}
 .scale{position:absolute;left:12px;bottom:12px;font-size:12px;color:var(--mute)}
 
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
@@ -439,13 +450,14 @@ function keepForm(){const v=id=>document.getElementById(id)?.value;Object.assign
 
 
 /* ---------- 지도 ---------- */
+let GM=null;
 const svg=d3.select('#map'),msg=document.getElementById('msg');
 const gMap=svg.append('g'),gPts=svg.append('g');
 const proj=d3.geoMercator(),path=d3.geoPath(proj);
 let W=0,H=0,T=d3.zoomIdentity,land=null;
 const zoom=d3.zoom().scaleExtent([1,400]).on('zoom',e=>{T=e.transform;gMap.attr('transform',T);drawPts()});
 svg.call(zoom).on('dblclick.zoom',null);
-function setPick(){document.getElementById('map').classList.toggle('picking',!!picking?.picking)}
+function setPick(){document.getElementById('map').classList.toggle('picking',!!picking?.picking);if(GM)GM.map.setOptions({draggableCursor:picking?.picking?'crosshair':null})}
 
 function size(){
  const el=document.getElementById('map');W=el.clientWidth;H=el.clientHeight;if(!W||!H)return;
@@ -458,6 +470,7 @@ const ro=new ResizeObserver(size);ro.observe(document.getElementById('mapbox'));
 
 function scr(p){const [x,y]=proj([p.lon,p.lat]);return T.apply([x,y])}
 function drawPts(){
+ if(GM)return gmDraw();
  if(!W)return;
  const L=filtered(),showLabel=T.k>=6,trip=new Set(S.trip);
  const pts=gPts.selectAll('g.pt').data(L,d=>d.id);
@@ -487,11 +500,11 @@ svg.on('click',e=>{
 });
 
 function flyTo(x,y,k){svg.transition().duration(matchMedia('(prefers-reduced-motion:reduce)').matches?0:750).call(zoom.transform,d3.zoomIdentity.translate(W/2,H/2).scale(k).translate(-x,-y))}
-function focusOn(p){if(!p||!W)return;const [x,y]=proj([p.lon,p.lat]);flyTo(x,y,Math.max(T.k,12))}
-function flyBox(b){const a=proj([b[0],b[3]]),c=proj([b[2],b[1]]);const k=Math.min(W/(c[0]-a[0]),H/(c[1]-a[1]))*.9;flyTo((a[0]+c[0])/2,(a[1]+c[1])/2,Math.max(1,k))}
+function focusOn(p){if(GM&&p){GM.map.panTo({lat:+p.lat,lng:+p.lon});if(GM.map.getZoom()<15)GM.map.setZoom(16);return}if(!p||!W)return;const [x,y]=proj([p.lon,p.lat]);flyTo(x,y,Math.max(T.k,12))}
+function flyBox(b){if(GM){GM.map.fitBounds({west:b[0],south:b[1],east:b[2],north:b[3]},0);return}const a=proj([b[0],b[3]]),c=proj([b[2],b[1]]);const k=Math.min(W/(c[0]-a[0]),H/(c[1]-a[1]))*.9;flyTo((a[0]+c[0])/2,(a[1]+c[1])/2,Math.max(1,k))}
 function flyPts(L){if(!L.length)return;if(L.length===1)return focusOn(L[0]);const lo=L.map(p=>p.lon),la=L.map(p=>p.lat),pad=1;flyBox([Math.min(...lo)-pad,Math.min(...la)-pad,Math.max(...lo)+pad,Math.max(...la)+pad])}
-document.getElementById('zin').onclick=()=>svg.transition().call(zoom.scaleBy,2);
-document.getElementById('zout').onclick=()=>svg.transition().call(zoom.scaleBy,.5);
+document.getElementById('zin').onclick=()=>GM?GM.map.setZoom(GM.map.getZoom()+1):svg.transition().call(zoom.scaleBy,2);
+document.getElementById('zout').onclick=()=>GM?GM.map.setZoom(GM.map.getZoom()-1):svg.transition().call(zoom.scaleBy,.5);
 document.getElementById('regions').innerHTML=Object.keys(REGIONS).map(r=>`<button type="button" data-r="${r}">${r}</button>`).join('');
 document.getElementById('regions').onclick=e=>{const b=e.target.closest('button');if(b)flyBox(REGIONS[b.dataset.r])};
 
@@ -501,6 +514,84 @@ fetch('land-50m.json').then(r=>r.json()).then(topo=>{
  gMap.append('path').datum(land).attr('class','land');
  msg.remove();size();
 }).catch(()=>{msg.textContent='지도 윤곽을 불러오지 못했어요. 건축물 위치는 그대로 표시됩니다.';size()});
+
+/* ---------- 구글 지도 (GitHub 주소에서만. Claude 안에서는 위의 그림 지도를 씀) ---------- */
+const GKEY='AIzaSyDLPpCz1VxRxRGNIrZf8a2ICwR8hMlv2uE';
+const GSTYLE=[
+ {elementType:'geometry',stylers:[{color:'#f2f1ed'}]},
+ {elementType:'labels.text.fill',stylers:[{color:'#5a5a56'}]},
+ {elementType:'labels.text.stroke',stylers:[{color:'#fbfbf9'}]},
+ {featureType:'water',elementType:'geometry',stylers:[{color:'#fbfbf9'}]},
+ {featureType:'water',elementType:'labels.text.fill',stylers:[{color:'#a5a5a0'}]},
+ {featureType:'landscape.man_made',elementType:'geometry.fill',stylers:[{color:'#e6e3dc'}]},
+ {featureType:'landscape.man_made',elementType:'geometry.stroke',stylers:[{color:'#c9c5bc'}]},
+ {featureType:'road',elementType:'geometry.fill',stylers:[{color:'#ffffff'}]},
+ {featureType:'road',elementType:'geometry.stroke',stylers:[{color:'#dad7d0'}]},
+ {featureType:'road',elementType:'labels.icon',stylers:[{visibility:'off'}]},
+ {featureType:'poi',elementType:'geometry',stylers:[{color:'#e9e7e1'}]},
+ {featureType:'poi.park',elementType:'geometry',stylers:[{color:'#e4e6dc'}]},
+ {featureType:'poi',elementType:'labels.icon',stylers:[{saturation:-100},{lightness:20}]},
+ {featureType:'transit',elementType:'geometry',stylers:[{color:'#d8d5ce'}]},
+ {featureType:'administrative.country',elementType:'geometry.stroke',stylers:[{color:'#111111'},{weight:.8}]},
+ {featureType:'administrative.province',elementType:'geometry.stroke',stylers:[{color:'#9a978f'}]}
+];
+const gEls=new Map();
+function gmFallback(){
+ if(GM){GM.div.remove();GM=null}
+ document.getElementById('map').style.display='';size();render();
+}
+function gmInit(){
+ const g=google.maps,box=document.getElementById('mapbox');
+ const div=document.createElement('div');div.className='gmap';box.prepend(div);
+ document.getElementById('map').style.display='none';msg.remove?.();
+ const map=new g.Map(div,{center:{lat:30,lng:20},zoom:2,minZoom:2,styles:GSTYLE,disableDefaultUI:true,streetViewControl:true,streetViewControlOptions:{position:g.ControlPosition.RIGHT_BOTTOM},gestureHandling:'greedy',clickableIcons:true,backgroundColor:'#fbfbf9'});
+ class Layer extends g.OverlayView{
+  onAdd(){this.div=document.createElement('div');this.getPanes().overlayMouseTarget.appendChild(this.div)}
+  draw(){gmPlace()}
+  onRemove(){this.div.remove()}
+ }
+ const layer=new Layer();layer.setMap(map);
+ const route=new g.Polyline({map,strokeOpacity:0,icons:[{icon:{path:'M 0,-1 0,1',strokeOpacity:1,strokeColor:'#ff4d1a',strokeWeight:2,scale:3},offset:'0',repeat:'12px'}]});
+ GM={g,map,layer,route,div};
+ map.addListener('zoom_changed',()=>gmDraw());
+ map.addListener('click',e=>{
+  if(!picking?.picking||!e.latLng)return;
+  if(e.placeId)e.stop();
+  picking.lat=e.latLng.lat();picking.lon=e.latLng.lng();picking.picking=false;setPick();
+  if(view==='add'){keepForm();renderAdd();if(innerWidth<=860)document.getElementById('ll').scrollIntoView({block:'center'})}drawPts();toast('위치를 찍었어요');
+ });
+ flyBox(REGIONS.전체);
+ render();
+ if(wantFocus&&byId(wantFocus)){focusOn(byId(wantFocus));wantFocus=null}
+}
+function gmDraw(){
+ const {layer,route}=GM;if(!layer.div)return;
+ const L=filtered(),ids=new Set(L.map(p=>p.id)),trip=new Set(S.trip),lab=GM.map.getZoom()>=7;
+ for(const [id,el] of gEls)if(!ids.has(id)){el.remove();gEls.delete(id)}
+ for(const p of L){
+  let el=gEls.get(p.id);
+  if(!el){el=document.createElement('button');el.type='button';el.className='gpt';el.innerHTML='<i></i><span></span>';
+   el.onclick=e=>{e.stopPropagation();go('detail',p.id);focusOn(byId(p.id))};
+   GM.g.OverlayView.preventMapHitsAndGesturesFrom(el);layer.div.appendChild(el);gEls.set(p.id,el)}
+  el.p=p;el.lastChild.textContent=p.name;el.setAttribute('aria-label',p.name);
+  el.classList.toggle('sel',view==='detail'&&p.id===sel);el.classList.toggle('trip',trip.has(p.id));el.classList.toggle('mine',!!mine(p));el.classList.toggle('lab',lab);
+ }
+ let gh=layer.div.querySelector('.gghost');
+ if(picking&&picking.lat!=null){if(!gh){gh=document.createElement('div');gh.className='gghost';layer.div.appendChild(gh)}gh.p={lat:picking.lat,lon:picking.lon}}else gh?.remove();
+ route.setPath(S.trip.map(byId).filter(Boolean).map(p=>({lat:+p.lat,lng:+p.lon})));
+ gmPlace();
+}
+function gmPlace(){
+ const pr=GM?.layer.getProjection();if(!pr)return;
+ for(const el of GM.layer.div.children){const p=el.p;if(!p)continue;const xy=pr.fromLatLngToDivPixel(new GM.g.LatLng(+p.lat,+p.lon));if(xy){el.style.left=xy.x+'px';el.style.top=xy.y+'px'}}
+}
+if(GKEY&&!window.claude){
+ window.__gmInit=()=>{try{gmInit()}catch(e){gmFallback()}};
+ window.gm_authFailure=()=>{toast('구글 지도 키를 확인해 주세요. 기본 지도로 보여 드려요.');gmFallback()};
+ const sc=document.createElement('script');sc.async=true;
+ sc.src='https://maps.googleapis.com/maps/api/js?key='+GKEY+'&v=weekly&language=ko&callback=__gmInit';
+ sc.onerror=()=>gmFallback();document.head.appendChild(sc);
+}
 
 /* ---------- 공유 저장소 연결 ---------- */
 let wantFocus=null;

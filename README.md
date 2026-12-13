@@ -24,3 +24,7 @@
 ## 주소 만들기 (GitHub Pages)
 
 Settings → Pages → Branch `main` / `(root)` → Save. 무료 계정은 저장소가 공개(Public)여야 합니다.
+
+## 구글 지도
+
+`index.html`의 `GKEY`에 Google Maps JavaScript API 키가 들어 있습니다. 키는 Google Cloud 콘솔에서 `https://parktaeson.github.io/*` 주소와 Maps JavaScript API로만 쓸 수 있게 제한해 두세요. 키에 문제가 있으면 자동으로 기본 그림 지도로 바뀝니다.
