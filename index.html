@@ -47,6 +47,9 @@ aside{border-right:1.5px solid var(--ink);display:flex;flex-direction:column;bac
 .tabs button{flex:1;min-height:48px;border:0;background:none;cursor:pointer;font-weight:500;color:var(--mute);border-bottom:3px solid transparent}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
 #side{overflow-y:auto;flex:1;padding:16px}
+.foot{border-top:1px solid var(--line);padding:4px 16px;display:flex;gap:4px 16px;flex-wrap:wrap;font-size:13px}
+.foot a{color:var(--mute);text-decoration:none;min-height:36px;display:inline-flex;align-items:center}
+.foot a:hover{color:var(--acc)}
 .note{font-size:13px;color:var(--mute);margin:0 0 12px}
 
 .search{width:100%;min-height:44px;padding:0 12px;border:1.5px solid var(--ink);background:var(--bg);font-size:16px}
@@ -170,6 +173,7 @@ form textarea{min-height:90px;resize:vertical}
    <button type="button" data-tab="trip">내 답사 코스</button>
   </div>
   <div id="side"><p class="note">지도를 불러오는 중…</p></div>
+  <div class="foot"><a href="about.html">소개</a><a href="news.html">업데이트 소식</a><a href="privacy.html">개인정보처리방침</a></div>
  </aside>
  <div id="mapbox">
   <svg id="map" aria-label="건축물 지도"></svg>
