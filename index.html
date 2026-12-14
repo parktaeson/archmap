@@ -515,7 +515,7 @@ function go(v,id){
 
 /* ---------- 이미지 줄이기 (저장 용량 아끼기) ---------- */
 const shrink=(file,m=1600)=>new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.onload=()=>{URL.revokeObjectURL(u);const s=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(),'image/jpeg',.82)};im.src=u});
-async function upload(file){const b=await shrink(file);const r=await assets.upload(b);return r.id}
+async function upload(file){let b;try{b=await shrink(file)}catch(e){throw new Error(`'${file.name}' 사진 형식을 읽을 수 없어요. JPG로 바꿔서 올려 주세요.`)}const r=await assets.upload(b);return r.id}
 function fail(e){
  if(e?.code==='invalid_argument'&&useSupa()){toast(me?'내가 올린 것만 고치거나 지울 수 있어요.':'구글로 로그인해 주세요.');return}
  if(e?.code==='invalid_argument'){canWrite=false;toast('저장 권한이 없어요. 지도 주인에게 편집 권한을 받아 주세요.');render();return}
@@ -572,7 +572,7 @@ side.addEventListener('input',e=>{
 side.addEventListener('change',async e=>{
  if(e.target.id!=='phIn'||!assets)return;const fs=[...e.target.files];if(!fs.length)return;
  const id=sel;busy=true;toast('사진을 올리는 중…');let n=0;
- for(const f of fs){try{const a=await upload(f);await db.collection('photos').add({place:id,asset:a,by:me,at:Date.now()});n++}catch(err){if(err?.code)fail(err);else toast(err?.message||'사진을 올리지 못했어요')}}
+ for(const f of fs){try{const a=await upload(f);await db.collection('photos').add({place:id,asset:a,by:me,at:Date.now()});n++}catch(err){console.error('photo upload',err);if(err?.code)fail(err);else toast(err?.message||'사진을 올리지 못했어요')}}
  busy=false;refresh();if(n)toast(`사진 ${n}장을 올렸어요`);
 });
 side.addEventListener('submit',async e=>{
@@ -583,7 +583,7 @@ side.addEventListener('submit',async e=>{
   const text=document.getElementById('rT').value.trim();if(!text)return;
   busy=true;btn.disabled=true;btn.textContent='올리는 중…';
   try{
-   const f=document.getElementById('rImg')?.files[0];let img='';if(f&&assets){try{img=await upload(f)}catch(err){toast('사진은 올리지 못했어요')}}
+   const f=document.getElementById('rImg')?.files[0];let img='';if(f&&assets){try{img=await upload(f)}catch(err){console.error('photo upload',err);toast(err?.message||'사진은 올리지 못했어요')}}
    await db.collection('reviews').add({place:sel,r:draft.rate,t:text,nick:document.getElementById('rBy').value.trim()||myName,by:me,d:today(),at:Date.now(),img});
    draft={rate:0};busy=false;render();toast('후기를 남겼어요');
   }catch(err){busy=false;btn.disabled=false;btn.textContent='후기 남기기';fail(err)}
@@ -604,7 +604,7 @@ side.addEventListener('submit',async e=>{
    const p={name:picking.name,en:'',arch:picking.arch,year:/^\d{3,4}$/.test(picking.year||'')?+picking.year:(picking.year||''),type:picking.type,region:picking.region,country:picking.country||textCountry(picking.city)||'',city:picking.city||'',lat:picking.lat,lon:picking.lon,look:(picking.look||'').split('\n').map(s=>s.trim()).filter(Boolean),tip:picking.tip||'',by:me,byName:myName,at:Date.now()};
    await ref.set(p);
    const fs=[...(document.getElementById('aP')?.files||[])];
-   for(const f of fs){try{const a=await upload(f);await db.collection('photos').add({place:ref.id,asset:a,by:me,at:Date.now()})}catch(err){}}
+   for(const f of fs){try{const a=await upload(f);await db.collection('photos').add({place:ref.id,asset:a,by:me,at:Date.now()})}catch(err){console.error('photo upload',err);setTimeout(()=>toast(err?.message||'사진은 올리지 못했어요'),1200)}}
    picking=null;setPick();busy=false;
    if(!byId(ref.id))PL.push({...p,id:ref.id});
    go('detail',ref.id);focusOn(byId(ref.id));toast('지도에 올렸어요');
@@ -815,7 +815,7 @@ function supaDb(){
 function supaAssets(){
  return{upload:async blob=>{const name=Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg';
   const {error}=await SB.storage.from('photos').upload(name,blob,{contentType:'image/jpeg'});
-  if(error)throw new Error('사진을 올리지 못했어요');return{id:name}}};
+  if(error){const m=String(error.message||error.error||'');throw new Error(/bucket/i.test(m)?'사진 보관함(photos)이 없어요. 관리자가 fix-photos.sql을 실행해야 해요.':/row-level|policy|unauthor|403/i.test(m)?'사진을 올릴 권한이 없어요. 로그인했는지 확인해 주세요. (관리자: fix-photos.sql 실행)':/size|large|413/i.test(m)?'사진이 너무 커요.':/mime|type/i.test(m)?'사진 형식이 맞지 않아요.':'사진을 올리지 못했어요: '+m.slice(0,80))}return{id:name}}};
 }
 /* 구글 로그인 */
 const authEl=document.getElementById('auth');
