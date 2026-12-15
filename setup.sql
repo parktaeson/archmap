@@ -46,7 +46,7 @@ insert into places (id, data) values
   ('space', '{"name":"공간 사옥","en":"SPACE Group Building","arch":"김수근","year":1971,"type":"업무","region":"한국","city":"서울 종로구","lat":37.5767,"lon":126.9878,"look":["검은 벽돌과 담쟁이","반층씩 엇갈리며 이어지는 작은 공간들"],"tip":"지금은 미술관(아라리오뮤지엄 인 스페이스)으로 쓰여요."}'::jsonb),
   ('msan', '{"name":"뮤지엄 산","en":"Museum SAN","arch":"안도 다다오","year":2013,"type":"미술관","region":"한국","city":"강원 원주","lat":37.4152,"lon":127.8243,"look":["물의 정원 위에 떠 있는 듯한 파주석 매스","제임스 터렐관의 빛"],"tip":"제임스 터렐관은 별도 시간 예약이 필요할 수 있어요."}'::jsonb),
   ('podo', '{"name":"포도호텔","en":"Podo Hotel","arch":"이타미 준","year":2001,"type":"숙박","region":"한국","city":"제주 서귀포","lat":33.306,"lon":126.388,"look":["제주 초가 마을과 포도송이에서 따온 지붕","낮게 깔린 지붕선과 오름 풍경"],"tip":""}'::jsonb),
-  ('salk', '{"name":"솔크 연구소","en":"Salk Institute","arch":"루이스 칸","year":1965,"type":"연구","region":"북미","city":"미국 캘리포니아 라호야","lat":32.8874,"lon":-117.2461,"look":["바다를 향해 열린 대리석 광장과 물길","양쪽으로 마주 선 연구동"],"tip":"건축 투어는 예약으로 운영돼요."}'::jsonb),
+  ('salk', '{"name":"솔크 연구소","en":"Salk Institute","arch":"루이스 칸","year":1965,"type":"교육/연구","region":"북미","city":"미국 캘리포니아 라호야","lat":32.8874,"lon":-117.2461,"look":["바다를 향해 열린 대리석 광장과 물길","양쪽으로 마주 선 연구동"],"tip":"건축 투어는 예약으로 운영돼요."}'::jsonb),
   ('fallingwater', '{"name":"낙수장","en":"Fallingwater","arch":"프랭크 로이드 라이트","year":1937,"type":"주거","region":"북미","city":"미국 펜실베이니아","lat":39.906,"lon":-79.468,"look":["폭포 위로 뻗어 나온 캔틸레버 테라스","바위를 그대로 살린 거실 바닥"],"tip":"내부 관람은 예약제 투어로만 가능해요."}'::jsonb),
   ('sydney', '{"name":"시드니 오페라 하우스","en":"Sydney Opera House","arch":"예른 웃손","year":1973,"type":"공연","region":"오세아니아","city":"호주 시드니","lat":-33.8568,"lon":151.2153,"look":["구(球)에서 잘라낸 조각으로 만든 셸 지붕","기단(포디엄)과 지붕의 대비"],"tip":""}'::jsonb)
 on conflict (id) do nothing;
