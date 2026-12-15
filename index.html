@@ -132,9 +132,11 @@ form textarea{min-height:90px;resize:vertical}
 #msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px;pointer-events:none}
 .gmap{position:absolute;inset:0}
 .brow{padding:10px 0;border-top:1px solid var(--line)}
+.wkrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}.wkrow .note{margin:0;flex:1 1 180px}
+.row3{grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1fr)}
 .brow.on b{color:var(--acc)}
 .bchk{display:flex;gap:8px;align-items:center;min-height:36px;cursor:pointer}
-.bchk input{width:20px;height:20px;accent-color:var(--acc)}
+.brow .bchk input{width:20px;height:20px;min-height:0;padding:0;flex:none;accent-color:var(--acc)}
 .brow input,.brow select{width:100%;min-height:40px;padding:6px 8px;border:1.5px solid var(--line);background:var(--bg);font-size:16px}
 #acSlot gmp-place-autocomplete{width:100%;color-scheme:light}
 .gpt{all:unset;position:absolute;left:0;top:0;cursor:pointer;display:flex;align-items:center;gap:4px;transform:translate(-7px,-7px);white-space:nowrap}
@@ -413,9 +415,50 @@ function renderBulk(){
  ${R.map((r,i)=>`<div class="brow${r.on?' on':''}">
   <label class="bchk"><input type="checkbox" data-bi="${i}" data-bk="on" ${r.on?'checked':''} ${r.lat==null||r.done?'disabled':''}> <b>${esc(r.name||'(이름 없음)')}</b></label>
   <div class="note" style="margin:2px 0 6px">${r.done?'✓ 올렸어요':r.st==='dup'?'이미 지도에 있는 곳 같아요 · ':r.st==='city'?'건물이 아니라 도시·지역 같아서 뺐어요 · ':''}${r.lat!=null?`<button type="button" class="back" data-bfly="${i}" style="min-height:0">${esc(r.addr||(r.lat.toFixed(4)+', '+r.lon.toFixed(4)))} ↗</button>`:r.st==='none'?'구글 지도에서 못 찾았어요. 이름에 도시를 붙여 다시 해 보세요.':r.st==='err'?'검색이 막혀 있어요 (Places API 확인)':'찾는 중…'}</div>
-  ${r.lat!=null&&!r.done?`<div class="row2"><input data-bi="${i}" data-bk="arch" placeholder="건축가" value="${esc(r.arch||'')}" aria-label="건축가"><select data-bi="${i}" data-bk="type" aria-label="유형">${TYPES.map(t=>`<option${r.type===t?' selected':''}>${t}</option>`).join('')}</select></div>`:''}
+  ${r.lat!=null&&!r.done?`<div class="row2 row3"><input data-bi="${i}" data-bk="arch" placeholder="건축가" value="${esc(r.arch||'')}" aria-label="건축가"><input data-bi="${i}" data-bk="year" placeholder="준공 연도" inputmode="numeric" maxlength="4" value="${esc(r.year||'')}" aria-label="준공 연도"><select data-bi="${i}" data-bk="type" aria-label="유형">${TYPES.map(t=>`<option${r.type===t?' selected':''}>${t}</option>`).join('')}</select></div>${r.wk&&r.wk!==1?`<p class="note" style="margin:4px 0 0">⚠ 이름이 같은 건물을 못 찾아 근처 '${esc(r.wk)}' 정보를 넣었어요. 다르면 고쳐 주세요.</p>`:''}`:''}
  </div>`).join('')}`:''}`;
 }
+/* ---------- 위키데이터에서 건축가·준공 연도 찾기 ---------- */
+function wkNorm(x){return String(x||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9가-힣぀-ヿ一-鿿]/g,'')}
+async function wikiArch(name,lat,lon){
+ if(lat==null||lon==null)return null;
+ const N=wkNorm(name),like=(a,b)=>a&&b&&(a===b||(a.length>2&&b.length>2&&(a.includes(b)||b.includes(a))));
+ const q=`SELECT ?item ?dist (GROUP_CONCAT(DISTINCT ?aL;separator=", ") AS ?archs) (MIN(YEAR(?inc)) AS ?y1) (MIN(YEAR(?op)) AS ?y2) (GROUP_CONCAT(DISTINCT ?nm;separator="|") AS ?names) (SAMPLE(?ko) AS ?kol) (SAMPLE(?en) AS ?enl) WHERE {
+ SERVICE wikibase:around { ?item wdt:P625 ?loc. bd:serviceParam wikibase:center "Point(${(+lon).toFixed(5)} ${(+lat).toFixed(5)})"^^geo:wktLiteral; wikibase:radius "0.8"; wikibase:distance ?dist. }
+ OPTIONAL{?item wdt:P84 ?a. OPTIONAL{?a rdfs:label ?aKo FILTER(LANG(?aKo)="ko")} OPTIONAL{?a rdfs:label ?aEn FILTER(LANG(?aEn)="en")} BIND(COALESCE(?aKo,?aEn) AS ?aL)}
+ OPTIONAL{?item wdt:P571 ?inc} OPTIONAL{?item wdt:P1619 ?op}
+ OPTIONAL{?item rdfs:label|skos:altLabel ?nm FILTER(LANG(?nm) IN ("ko","en","ja","de","fr","es","it","nl","pt","da","sv","fi","zh"))}
+ OPTIONAL{?item rdfs:label ?ko FILTER(LANG(?ko)="ko")} OPTIONAL{?item rdfs:label ?en FILTER(LANG(?en)="en")}
+ FILTER(BOUND(?a)||BOUND(?op)||BOUND(?inc))
+} GROUP BY ?item ?dist ORDER BY ?dist LIMIT 60`;
+ const r=await fetch('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q),{headers:{Accept:'application/sparql-results+json'}});
+ if(!r.ok)throw new Error('wikidata '+r.status);
+ const rows=(await r.json()).results.bindings.map(b=>({dist:+b.dist.value,arch:(b.archs&&b.archs.value)||'',year:+((b.y2&&b.y2.value)||(b.y1&&b.y1.value)||0)||'',names:((b.names&&b.names.value)||'').split('|').filter(Boolean),ko:(b.kol&&b.kol.value)||'',en:(b.enl&&b.enl.value)||''}));
+ let best=null,bs=-1e9;
+ for(const x of rows){const hit=N&&x.names.some(n=>like(wkNorm(n),N));if(!hit)continue;const sc=(x.arch?3:0)+(x.year?1:0)-x.dist*4;if(sc>bs){bs=sc;best=x;best.hit=true}}
+ if(!best){const near=rows.filter(x=>x.arch&&x.dist<=0.15);if(near.length)best=near[0]}
+ if(!best){const wa=rows.filter(x=>x.arch&&x.dist<=0.7);if(wa.length===1&&wa[0].dist<=0.5)best=wa[0]}
+ if(!best||!best.arch&&!best.year)return null;
+ return {arch:best.arch,year:best.year,label:best.ko||best.en||best.names[0]||'',sure:!!best.hit};
+}
+let wkSeq=0;
+async function autoWiki(force){
+ if(!picking||picking.lat==null||!document.getElementById('aA'))return;
+ keepForm();
+ const s=++wkSeq,msg=t=>{const m=document.getElementById('wkMsg');if(m)m.textContent=t};
+ if(!force&&picking.arch&&picking.year){msg('이미 적혀 있어요. 위키데이터 정보로 덮어쓰려면 한 번 더 눌러 주세요.');wkForce=true;return}
+ msg('위키데이터에서 건축가·준공 연도를 찾는 중…');
+ let w=null,err=false;try{w=await wikiArch(picking.name,picking.lat,picking.lon)}catch(e){err=true}
+ if(s!==wkSeq||!picking||!document.getElementById('aA'))return;
+ if(!w){msg(err?'위키데이터에 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.':'위키데이터에 이 건물 정보가 없어요. 직접 적어 주세요.');return}
+ const A=document.getElementById('aA'),Y=document.getElementById('aY'),f=[];
+ if(w.arch&&(force||!A.value.trim())){A.value=w.arch;f.push('건축가')}
+ if(w.year&&(force||!Y.value.trim())){Y.value=w.year;f.push('준공 연도')}
+ keepForm();
+ msg(f.length?(w.sure?`위키데이터의 '${w.label}' 정보로 ${f.join('·')}를 넣었어요. 맞는지 확인해 주세요.`:`이름이 같은 건물을 못 찾아서, 근처에 있는 '${w.label}' 정보로 ${f.join('·')}를 넣었어요. 다른 건물이면 지우고 직접 적어 주세요.`):'이미 적혀 있어서 그대로 뒀어요. 덮어쓰려면 다시 눌러 주세요.');
+ if(!f.length)wkForce=true;
+}
+let wkForce=false;
 async function bulkFind(){
  const file=document.getElementById('bFile')?.files[0];
  let text=document.getElementById('bText')?.value||'';
@@ -443,6 +486,12 @@ async function bulkFind(){
   }else if(!r.st)r.st=Place?'none':'err';
   if(view==='bulk')refreshBulk();
  }
+ for(const r of bulk.rows){
+  if(r.lat==null||r.st==='city'||r.arch)continue;
+  try{const w=await wikiArch(r.name,r.lat,r.lon);if(w){if(!r.arch&&w.arch)r.arch=w.arch;if(!r.year&&w.year)r.year=String(w.year);r.wk=w.sure?1:w.label}}catch(e){}
+  if(view==='bulk')refreshBulk();
+  await new Promise(z=>setTimeout(z,300));
+ }
  bulk.busy=false;if(view==='bulk')refreshBulk();
 }
 function refreshBulk(){const a=document.activeElement;if(a&&side.contains(a)&&a.matches('input:not([type=checkbox]),select,textarea')){bulk.pend=true;return}const y=side.scrollTop;renderBulk();side.scrollTop=y}
@@ -451,7 +500,7 @@ async function bulkSave(){
  bulk.busy=true;renderBulk();let n=0;
  for(const r of L){
   try{
-   const p={name:r.name,en:'',arch:r.arch||'',year:'',type:r.type||'기타',region:guessRegion(r.lat,r.lon),country:r.country||textCountry(r.addr)||'',city:(r.addr||'').slice(0,80),lat:r.lat,lon:r.lon,look:[],tip:r.note||'',by:me,byName:myName,at:Date.now()};
+   const p={name:r.name,en:'',arch:r.arch||'',year:/^\d{3,4}$/.test(r.year||'')?+r.year:(r.year||''),type:r.type||'기타',region:guessRegion(r.lat,r.lon),country:r.country||textCountry(r.addr)||'',city:(r.addr||'').slice(0,80),lat:r.lat,lon:r.lon,look:[],tip:r.note||'',by:me,byName:myName,at:Date.now()};
    const ref=db.collection('places').doc();await ref.set(p);r.done=true;r.on=false;n++;
    if(!byId(ref.id))PL.push({...p,id:ref.id});
   }catch(e){fail(e);break}
@@ -479,6 +528,7 @@ function renderAdd(){
   <label for="aA">건축가 *</label><input id="aA" required maxlength="60" value="${esc(f.arch||'')}">
   <div class="row2"><div><label for="aY">준공 연도</label><input id="aY" inputmode="numeric" maxlength="4" value="${esc(f.year||'')}"></div>
   <div><label for="aT">유형</label><select id="aT">${TYPES.map(t=>`<option${f.type&&typeOf(f)===t?' selected':''}>${t}</option>`).join('')}</select></div></div>
+  <div class="wkrow"><button type="button" class="btn sm" id="wikiGo" ${f.lat==null?'disabled':''}>건축가·준공 연도 자동 찾기</button><p class="note" id="wkMsg">${f.lat==null?'위치를 정하면 위키데이터에서 자동으로 찾아 넣어요.':''}</p></div>
   <div class="row2"><div><label for="aR">지역</label><select id="aR">${Object.keys(REGIONS).slice(1).concat('기타').map(t=>`<option${f.region===t?' selected':''}>${t}</option>`).join('')}</select></div>
   <div><label for="aC">도시</label><input id="aC" maxlength="80" placeholder="예: 일본 나오시마" value="${esc(f.city||'')}"></div></div>
   <label for="aK">나라 (유럽일 때 나라별 보기에 쓰여요)</label><select id="aK"><option value="">자동으로 정하기</option>${Object.keys(EU).map(k=>`<option${(f.country||(f.id&&f.region==='유럽'?countryOf(f):''))===k?' selected':''}>${k}</option>`).join('')}</select>
@@ -559,13 +609,14 @@ side.addEventListener('click',async e=>{
  if(t.dataset.rm){S.trip.splice(+t.dataset.rm,1);save();render();return}
  if(t.id==='fitTrip'){flyPts(S.trip.map(byId).filter(Boolean));return}
  if(t.id==='copyTrip'){const T=S.trip.map(byId).filter(Boolean);const txt='나의 건축 답사 코스\n'+T.map((p,i)=>`${i+1}. ${p.name} — ${p.arch} (${p.year||''}) · ${p.city}`).join('\n')+'\n구글 지도 경로: '+gTrip(T);try{await navigator.clipboard.writeText(txt);toast('복사했어요')}catch(err){toast('복사가 막혀 있어요')}return}
+ if(t.id==='wikiGo'){const f=wkForce;wkForce=false;autoWiki(f);return}
  if(t.id==='pickBtn'){keepForm();picking.picking=!picking.picking;renderAdd();setPick();if(picking.picking&&innerWidth<=860)scrollTo({top:0,behavior:'smooth'});return}
 });
 side.addEventListener('input',e=>{
  if(e.target.id!=='aG')return;
  const v=e.target.value,g=parseG(v);keepForm();
  if(g){picking.lat=g.lat;picking.lon=g.lon;picking.country='';picking.region=guessRegion(picking.lat,picking.lon);if(g.name&&!picking.name){picking.name=g.name;document.getElementById('aN').value=g.name}
-  document.getElementById('ll').textContent=`${g.lat.toFixed(4)}, ${g.lon.toFixed(4)} (구글 지도 링크에서 읽음)`;drawPts();focusOn(picking)}
+  document.getElementById('ll').textContent=`${g.lat.toFixed(4)}, ${g.lon.toFixed(4)} (구글 지도 링크에서 읽음)`;drawPts();focusOn(picking);const wb=document.getElementById('wikiGo');if(wb)wb.disabled=false;autoWiki()}
  else if(/goo\.gl|maps\.app/.test(v)){const m='공유 버튼으로 받은 짧은 링크(maps.app.goo.gl)는 구글이 다른 사이트에서 열어 보지 못하게 막아 둬서 읽을 수 없어요. '+(GM?'위의 "이름으로 찾기"를 써 주세요.':'컴퓨터 주소창의 긴 주소나, 핀을 길게 눌러 나온 좌표를 붙여 넣어 주세요.');document.getElementById('ll').textContent=m;toast('짧은 공유 링크는 읽을 수 없어요')}
  else if(/google\.[a-z.]+\/maps|maps\.google/.test(v)){document.getElementById('ll').textContent='이 링크에는 위치 숫자가 없어요. 구글 지도에서 장소를 연 뒤 주소창의 주소를 복사해 주세요.'}
 });
@@ -747,7 +798,7 @@ async function mountAc(){
      keepForm();picking.lat=pl.location.lat();picking.lon=pl.location.lng();
      if(!picking.name)picking.name=pl.displayName||'';
      if(!picking.city&&pl.formattedAddress)picking.city=pl.formattedAddress.slice(0,80);picking.country=((pl.addressComponents||[]).find(c=>(c.types||[]).includes('country'))||{}).longText||'';picking.region=guessRegion(picking.lat,picking.lon);
-     renderAdd();drawPts();focusOn(picking);toast('구글 지도에서 위치를 가져왔어요');
+     renderAdd();drawPts();focusOn(picking);toast('구글 지도에서 위치를 가져왔어요');autoWiki();
     }catch(e){const m=msgEl();if(m)m.textContent='장소 정보를 가져오지 못했어요. 구글 키에 Places API (New)가 켜져 있는지 확인해 주세요.'}
    });
    acEl.addEventListener('gmp-error',()=>{const m=msgEl();if(m)m.textContent='구글 장소 검색이 막혀 있어요. 구글 키에 Places API (New)를 켜 주세요.'});
